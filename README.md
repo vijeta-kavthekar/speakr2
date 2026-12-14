@@ -4,7 +4,7 @@
 
 Turn rows of text in a spreadsheet into finished audio files in several languages, upload them to cloud storage, and get back a mapping of every file.
 
-> **Status: early development.** The command line and config format exist; audio generation is being built step by step. See [SPEC.md](SPEC.md) for the full design.
+> **Status: early development.** The config format, spreadsheet readers and `inspect` work; audio generation is being built step by step. See [SPEC.md](SPEC.md) for the full design.
 
 ## What it does
 
@@ -23,7 +23,8 @@ Requires Python 3.11 or later.
 ```sh
 pip install git+https://github.com/vijeta-kavthekar/speakr2
 speakr2 --help
-speakr2 validate -c path/to/project.yaml
+speakr2 inspect my-table.xlsx            # describe the table and draft a config
+speakr2 validate -c speakr2.draft.yaml
 ```
 
 ## Developing
