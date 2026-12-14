@@ -8,6 +8,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.tables_data import complete_quiz_rows, write_quiz_xlsx
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -20,9 +22,13 @@ def quiz_raw() -> dict[str, Any]:
 
 @pytest.fixture
 def quiz_dir(tmp_path: Path) -> Path:
-    """A folder holding the example config and empty stand-ins for every file it names."""
+    """A folder holding the example config, the invented quiz and every file the config names.
+
+    The quiz has every cell filled, so it validates with no errors. Sounds are empty stand-ins.
+    """
     shutil.copy(FIXTURES / "quiz.yaml", tmp_path / "quiz.yaml")
-    for rel in ("quiz.xlsx", "lexicons/en.txt", "sounds/tick.wav", "sounds/chime.wav"):
+    write_quiz_xlsx(tmp_path / "quiz.xlsx", complete_quiz_rows())
+    for rel in ("lexicons/en.txt", "sounds/tick.wav", "sounds/chime.wav"):
         target = tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"")

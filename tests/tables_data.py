@@ -90,9 +90,17 @@ def write_xlsx(path: Path, tabs: dict[str, list[list[Any]]]) -> Path:
     return path
 
 
-def write_quiz_xlsx(path: Path) -> Path:
+def complete_quiz_rows() -> list[list[Any]]:
+    """The quiz rows with every cell filled, so the example validates with no errors."""
+    rows = [list(row) for row in QUIZ_ROWS]
+    rows[3][QUIZ_HEADER.index("Fact (es)")] = "Las plantas convierten la luz en alimento."
+    return rows
+
+
+def write_quiz_xlsx(path: Path, rows: list[list[Any]] | None = None) -> Path:
+    rows = QUIZ_ROWS if rows is None else rows
     intro = [["ID", "Line (en)", "Line (hi)", "Line (es)"], ["welcome", "Welcome to the quiz!", "क्विज़ में आपका स्वागत है!", "¡Bienvenidos al concurso!"]]  # fmt: skip
-    return write_xlsx(path, {"Questions": [QUIZ_HEADER, *QUIZ_ROWS], "Intro": intro})
+    return write_xlsx(path, {"Questions": [QUIZ_HEADER, *rows], "Intro": intro})
 
 
 def write_phrases_csv(path: Path) -> Path:
