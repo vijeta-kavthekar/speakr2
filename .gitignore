@@ -1,0 +1,42 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Voice model caches and downloaded models
+.cache/
+models/
+*.onnx
+*.onnx.data
+*.bin
+*.tar.bz2
+
+# Generated output and audio
+out/
+preview/
+*.mp3
+*.wav
+*.ogg
+*.m4a
+!examples/**/sounds/*.wav
+speakr2.draft.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
