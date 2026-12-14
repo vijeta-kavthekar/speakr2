@@ -1,0 +1,55 @@
+# The example config from SPEC.md, with invented data.
+project: quiz-demo
+
+source:
+  file: quiz.xlsx
+  layout: wide                         # wide | long | tabs
+  tables:
+    items:
+      tab: Questions
+      id: ID
+      skip_when: { Status: Needs change }
+
+languages:
+  en:
+    engine: kokoro
+    voice: bf_emma
+    speed: 0.92
+    lexicon: lexicons/en.txt
+  hi:
+    engine: kokoro
+    voice: hf_alpha
+  es:
+    engine: kokoro
+    voice: ef_dora
+  # fr: { engine: kokoro, voice: ff_siwis }   # adding French later is one line
+
+audio: { format: mp3, bitrate: 40k, channels: 1, sample_rate: 24000, loudness: -16 }
+
+sounds:
+  tick: sounds/tick.wav
+  chime: sounds/chime.wav
+
+variants:
+  think: [3, 5, 8]                     # seconds of thinking time
+
+recipes:
+  question:
+    table: items
+    for_each_variant: think
+    steps:
+      - say: "{Question}"              # resolves to Question (hi) for Hindi, and so on
+      - pause: 0.4
+      - repeat: { sound: tick, times: "{think}", every: 1.0 }
+      - sound: chime
+      - say: "{Answer}"
+      - pause: 0.3
+      - say: "{Fact}"
+    path: "audio/{lang}/{Topic|slug}/l{Level}/{ID}-t{think}.mp3"
+
+groups: [Topic, Level]                 # language is always the first group
+
+storage:
+  kind: s3                             # Cloudflare R2 uses the S3 interface
+  bucket: my-audio-bucket
+  public_base_url: https://audio.example.com

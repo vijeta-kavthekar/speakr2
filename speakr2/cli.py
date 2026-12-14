@@ -1,0 +1,182 @@
+"""The ``speakr2`` command line."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from speakr2 import __version__
+from speakr2.config import Config, ConfigError, load_config, missing_files
+
+EXIT_OK = 0
+EXIT_PROBLEMS = 1
+EXIT_USAGE = 2
+EXIT_NOT_BUILT = 3
+
+
+class UsageError(Exception):
+    """The command line asked for something that does not fit the config."""
+
+
+# ---------------------------------------------------------------- filters
+
+
+def parse_langs(value: str | None, config: Config) -> list[str]:
+    """``--lang hi,es`` as a list; every language in the config when not given."""
+    if not value:
+        return list(config.languages)
+    langs = [part.strip() for part in value.split(",") if part.strip()]
+    unknown = [lang for lang in langs if lang not in config.languages]
+    if unknown:
+        known = ", ".join(config.languages)
+        raise UsageError(f"--lang: {', '.join(unknown)} not in this config (it has: {known})")
+    return list(dict.fromkeys(langs))
+
+
+def parse_where(items: Sequence[str] | None) -> dict[str, str]:
+    """``--where Topic=Animals Level=1`` as ``{"Topic": "Animals", "Level": "1"}``."""
+    where: dict[str, str] = {}
+    for item in items or ():
+        column, sep, value = item.partition("=")
+        column, value = column.strip(), value.strip()
+        if not sep or not column or not value:
+            raise UsageError(f"--where: {item!r} should look like Column=value")
+        if column in where:
+            raise UsageError(f"--where: {column} is given twice")
+        where[column] = value
+    return where
+
+
+# ---------------------------------------------------------------- commands
+
+
+def _load(args: argparse.Namespace) -> Config:
+    config = load_config(args.config)
+    args.langs = parse_langs(getattr(args, "lang", None), config)
+    args.where_filter = parse_where(getattr(args, "where", None))
+    return config
+
+
+def _describe(config: Config) -> str:
+    langs = ", ".join(config.languages)
+    recipes = ", ".join(config.recipes)
+    return f"project {config.project}: languages {langs}; recipes {recipes}"
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    config = _load(args)
+    problems = missing_files(config)
+    if problems:
+        print(f"{args.config}: {len(problems)} problem(s)", file=sys.stderr)
+        for problem in problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    print(f"Config OK: {_describe(config)}")
+    print("Row checks (text, scripts, unknown words) are not built yet.")
+    return EXIT_OK
+
+
+def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
+    def run(args: argparse.Namespace) -> int:
+        if getattr(args, "config", None):
+            config = _load(args)
+            print(f"Config OK: {_describe(config)}")
+        print(f"speakr2 {name} is not built yet.", file=sys.stderr)
+        return EXIT_NOT_BUILT
+
+    return run
+
+
+# ---------------------------------------------------------------- parser
+
+
+def _add_config(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "-c", "--config", required=True, type=Path, metavar="FILE", help="project config (YAML)"
+    )
+
+
+def _add_filters(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--lang", metavar="CODES", help="only these languages, comma separated: hi,es")
+    p.add_argument(
+        "--where",
+        nargs="+",
+        metavar="COLUMN=VALUE",
+        help="only rows matching every pair: --where Topic=Animals Level=1",
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="speakr2",
+        description="Turn rows of text in a spreadsheet into multilingual audio files.",
+    )
+    parser.add_argument("--version", action="version", version=f"speakr2 {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
+
+    p = sub.add_parser("inspect", help="describe a table, detect languages, draft a config")
+    p.add_argument("file", type=Path, help="spreadsheet to inspect (.xlsx, .csv or .json)")
+    p.set_defaults(func=_not_built("inspect"))
+
+    p = sub.add_parser("validate", help="check the config, rows, scripts and unknown words")
+    _add_config(p)
+    p.add_argument("--lang", metavar="CODES", help="only these languages, comma separated")
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("voices", help="list voices; make sample lines in every language")
+    p.add_argument("-c", "--config", type=Path, metavar="FILE", help="project config (YAML)")
+    p.add_argument("--sample", action="store_true", help="make the same sample lines per language")
+    p.set_defaults(func=_not_built("voices"))
+
+    p = sub.add_parser("generate", help="make audio for new and changed rows")
+    _add_config(p)
+    _add_filters(p)
+    p.add_argument("--sample", type=int, metavar="N", help="make N files per language to preview/")
+    p.add_argument("--force", action="store_true", help="rebuild even unchanged files")
+    p.set_defaults(func=_not_built("generate"))
+
+    p = sub.add_parser("upload", help="upload audio to storage (dry run without --yes)")
+    _add_config(p)
+    _add_filters(p)
+    p.add_argument("--changed", action="store_true", help="only files changed in the last run")
+    p.add_argument("--yes", action="store_true", help="really upload; without it, only report")
+    p.set_defaults(func=_not_built("upload"))
+
+    p = sub.add_parser("verify", help="check every file answers at its public URL")
+    _add_config(p)
+    _add_filters(p)
+    p.set_defaults(func=_not_built("verify"))
+
+    p = sub.add_parser("run", help="validate, generate, upload and map in one go")
+    _add_config(p)
+    _add_filters(p)
+    p.add_argument("--yes", action="store_true", help="really upload; without it, only report")
+    p.set_defaults(func=_not_built("run"))
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    # Hindi and other non-Latin text must print on any console.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        result: int = args.func(args)
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_PROBLEMS
+    except UsageError as exc:
+        parser.print_usage(sys.stderr)
+        print(f"speakr2: error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
