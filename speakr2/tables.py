@@ -67,6 +67,9 @@ class Table:
     rows: list[Row] = field(default_factory=list)
     #: Things a person should know that are not errors, such as unused language columns.
     notes: list[str] = field(default_factory=list)
+    #: Wide layout only: per language, columns read from a plain shared column because
+    #: that language has no column of its own, e.g. ``{"es": ["Fact"]}``.
+    fallbacks: dict[str, list[str]] = field(default_factory=dict)
 
     def for_lang(self, lang: str) -> list[Row]:
         return [row for row in self.rows if row.lang == lang]
@@ -146,6 +149,10 @@ def _wide(name: str, spec: TableSpec, sheet: Sheet, langs: list[str], config: Co
             f"{sheet.name}: the id column {spec.id!r} must be shared, not per language"
         )
     _require(sheet, spec.id, "id")
+    for lang in langs:
+        missing = [b for b in bases if b in shared and b not in per_lang[lang]]
+        if missing:
+            table.fallbacks[lang] = missing
     for index, raw in enumerate(sheet.rows):
         row_id = cell_text(raw[spec.id]) or ""
         for lang in langs:

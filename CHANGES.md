@@ -23,3 +23,15 @@ Decisions made while building that SPEC.md does not spell out. SPEC.md itself st
 - **`inspect --out FILE`** picks where the draft goes (default `speakr2.draft.yaml`). It will not replace an existing draft without `--force`.
 - **Draft voices.** Drafts use the spec's example Kokoro voices (`bf_emma`, `hf_alpha`, `ef_dora`, `ff_siwis`). Languages with no Kokoro voice get a placeholder marked CONFIRM.
 - **Devanagari group columns** are left out of the drafted file path, since `slug` needs Latin letters.
+
+## Step 3: validate
+
+- **Missing text, two cases.** The spec says a row missing a language is skipped for that language "with a warning", but its validate table calls empty required text an error. Validate treats them separately:
+  - A row with *no* spoken text at all in a language is a **warning**. The row is skipped for that language only and reported as `missing-text`.
+  - A row with *some* text but an empty required cell, such as a question with no answer, is an **error**. In a language marked `optional: true` it is a warning instead, and the row is skipped.
+- **Wrong script** is an error for any word written in another script, even one word. A word in that language's word list is allowed, for example `DNA` in a Hindi word list.
+- **Word list format.** One entry per line, `word` or `word = respelling`; `#` starts a comment. An entry may hold several words (`New Delhi`).
+- **Unknown words.** Until the voice engine arrives in step 4, words are suspected when they are capitalised mid-sentence (likely names) or written in capitals (abbreviations), and are not in the word list. This applies to Latin-script languages only. Each word is reported once per language. Engines will add a real dictionary check.
+- **Long text** warns above 300 characters. Engines may set their own limit later.
+- **Fixed text in a recipe**, such as `say: "Question: {Question}"`, warns, because the words would be read the same in every language.
+- **Shared-text fallback** (step 2) warns when a language uses a plain shared column because it has no column of its own.

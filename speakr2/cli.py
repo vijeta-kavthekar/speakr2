@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from speakr2 import __version__
-from speakr2.config import Config, ConfigError, load_config, missing_files
+from speakr2.config import Config, ConfigError, load_config
 from speakr2.readers import ReaderError
 
 EXIT_OK = 0
@@ -67,16 +67,12 @@ def _describe(config: Config) -> str:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
+    from speakr2.validate import validate
+
     config = _load(args)
-    problems = missing_files(config)
-    if problems:
-        print(f"{args.config}: {len(problems)} problem(s)", file=sys.stderr)
-        for problem in problems:
-            print(f"  - {problem}", file=sys.stderr)
-        return EXIT_PROBLEMS
-    print(f"Config OK: {_describe(config)}")
-    print("Row checks (text, scripts, unknown words) are not built yet.")
-    return EXIT_OK
+    report = validate(config, args.langs)
+    print(report.format())
+    return EXIT_OK if report.ok else EXIT_PROBLEMS
 
 
 def cmd_inspect(args: argparse.Namespace) -> int:

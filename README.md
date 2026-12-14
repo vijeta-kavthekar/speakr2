@@ -4,7 +4,7 @@
 
 Turn rows of text in a spreadsheet into finished audio files in several languages, upload them to cloud storage, and get back a mapping of every file.
 
-> **Status: early development.** The config format, spreadsheet readers and `inspect` work; audio generation is being built step by step. See [SPEC.md](SPEC.md) for the full design.
+> **Status: early development.** The config format, spreadsheet readers, `inspect` and `validate` work; audio generation is being built step by step. See [SPEC.md](SPEC.md) for the full design.
 
 ## What it does
 

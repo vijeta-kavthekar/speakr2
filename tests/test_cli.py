@@ -34,8 +34,8 @@ def test_command_required(capsys: pytest.CaptureFixture[str]) -> None:
 def test_validate_good_config(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["validate", "-c", str(quiz_dir / "quiz.yaml")]) == EXIT_OK
     out = capsys.readouterr().out
-    assert "Config OK" in out
-    assert "en, hi, es" in out
+    assert "Checked quiz-demo: en, hi, es" in out
+    assert "0 error(s), 0 warning(s): ready to generate" in out
 
 
 def test_validate_bad_config(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -48,7 +48,7 @@ def test_validate_bad_config(quiz_dir: Path, capsys: pytest.CaptureFixture[str])
 def test_validate_missing_file(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (quiz_dir / "quiz.xlsx").unlink()
     assert main(["validate", "-c", str(quiz_dir / "quiz.yaml")]) == EXIT_PROBLEMS
-    assert "source.file: file not found" in capsys.readouterr().err
+    assert "source.file: file not found" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -90,4 +90,4 @@ def test_python_dash_m(quiz_dir: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert "Config OK" in result.stdout
+    assert "ready to generate" in result.stdout
