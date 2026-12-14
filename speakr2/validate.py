@@ -14,6 +14,7 @@ from typing import Literal
 
 from speakr2 import template
 from speakr2.config import Config, SayStep, missing_files
+from speakr2.engines import EngineError, get_engine
 from speakr2.jobs import jobs_for, path_columns, say_columns
 from speakr2.lexicon import Lexicon, LexiconError, load_lexicon
 from speakr2.readers import ReaderError
@@ -111,6 +112,7 @@ def validate(
             )
         except LexiconError as exc:
             report.add("error", "word-list", str(exc), lang)
+    _check_voices(config, wanted, report)
     _check_fixed_text(config, report)
 
     try:
@@ -179,6 +181,17 @@ def validate(
 
 
 # ---------------------------------------------------------------- checks
+
+
+def _check_voices(config: Config, langs: list[str], report: Report) -> None:
+    for lang in langs:
+        spec = config.languages[lang]
+        try:
+            problem = get_engine(spec.engine).check_voice(lang, spec.voice)
+        except EngineError as exc:
+            problem = str(exc)
+        if problem:
+            report.add("error", "voice", f"languages.{lang}: {problem}", lang)
 
 
 def _check_fixed_text(config: Config, report: Report) -> None:

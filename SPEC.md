@@ -38,7 +38,7 @@ Every run follows the same five steps, and each step can be run on its own. Noth
 
 ## Languages and voices
 
-All three launch languages, and French after them, use one free, open model: Kokoro, which is small enough to run quickly on an ordinary laptop or GitHub's standard machines.
+All three launch languages, and French after them, use one free, open model: Kokoro, which is small enough to run quickly on an ordinary laptop or GitHub's standard machines. It runs through kokoro-onnx, which turns text into speech sounds with espeak-ng in every language. Configs name the engine `kokoro`, whatever runtime is underneath.
 
 | Language | Script | Engine | Example voices | Status |
 | --- | --- | --- | --- | --- |
@@ -47,13 +47,13 @@ All three launch languages, and French after them, use one free, open model: Kok
 | Spanish | Latin | Kokoro | `ef_dora`, `em_alex` | Version 1 |
 | French | Latin | Kokoro | `ff_siwis` | Next, config only |
 
-Kokoro is Apache 2.0 licensed. Languages it does not cover can be added later through a second engine, without changing the rest of the tool.
+Kokoro is Apache 2.0 licensed. espeak-ng is GPL-3.0 licensed and is installed as a separate package, never copied into this repository. Languages it does not cover can be added later through a second engine, such as sherpa-onnx or a cloud voice, without changing the rest of the tool.
 
 **Rules for voices**
 
 - **One engine interface.** Each engine is one adapter class: list voices, speak a line, report its limits. Version 1 ships Kokoro and a fake engine for tests.
 - **Long text is split** at sentence ends and joined with a short pause, since Kokoro reads best in moderate lengths.
-- **Word lists per language** for names and rare words.
+- **Word lists per language** for names and rare words: a word alone, or a word with a respelling (`Ngozi = n-goh-zee`) or phonemes (`Ngozi = /ŋɡˈəʊzi/`).
 - **Numbers.** Validate warns when digits appear; writing numbers as words in the table is the safe default.
 - **Native check before scale.** `speakr2 voices --sample` makes the same 5 lines in every configured language so a fluent speaker approves each voice before a full run.
 
@@ -283,7 +283,7 @@ speakr2/
 ```
 
 - **Language:** Python 3.11 or later; installed with `pip install git+https://github.com/<owner>/speakr2`, and from PyPI once published.
-- **Other tools:** ffmpeg for encoding, sherpa-onnx for Kokoro, boto3 for storage, openpyxl and PyYAML for input.
+- **Other tools:** ffmpeg for encoding, kokoro-onnx (onnxruntime and espeak-ng) for Kokoro, boto3 for storage, openpyxl and PyYAML for input.
 - **Generated audio is never committed.** It lives in cloud storage; projects may commit their manifest so changes are reviewable.
 
 ### Running in GitHub Actions
@@ -369,7 +369,7 @@ Steps:
 1. Package skeleton, CLI, config loading with schema validation, Apache 2.0 licence, .gitignore, CI running tests and lint.
 2. Readers for xlsx, csv and json in wide, long and tab-per-language layouts, then `inspect` with language detection.
 3. `validate`, including script checks (Devanagari for Hindi, Latin for English and Spanish) and unknown-word detection.
-4. Engine interface, a fake engine for tests, then Kokoro via sherpa-onnx for English, Hindi and Spanish, with the model downloaded once and cached.
+4. Engine interface, a fake engine for tests, then Kokoro via kokoro-onnx for English, Hindi and Spanish, with the model downloaded once and cached.
 5. Recipes, fingerprints, line cache and `generate`.
 6. S3-compatible upload (Cloudflare R2 documented), dry run by default, `--lang` and `--where` filters, then `verify`.
 7. Manifest (json, csv), report.md, upload-plan.md and per-block PowerShell and shell scripts.
