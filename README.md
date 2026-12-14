@@ -4,7 +4,7 @@
 
 Turn rows of text in a spreadsheet into finished audio files in several languages, upload them to cloud storage, and get back a mapping of every file.
 
-> **Status: early development.** The config format, spreadsheet readers, `inspect` and `validate` work; audio generation is being built step by step. See [SPEC.md](SPEC.md) for the full design.
+> **Status: early development.** `inspect`, `validate`, `voices` and `generate` work; uploading and the manifest are being built step by step. See [SPEC.md](SPEC.md) for the full design.
 
 ## What it does
 
@@ -18,14 +18,19 @@ Version 1 covers English, Hindi and Spanish. More languages are added in the con
 
 ## Try the development version
 
-Requires Python 3.11 or later.
+Requires Python 3.11 or later and [ffmpeg](https://ffmpeg.org/download.html) on your PATH.
 
 ```sh
 pip install git+https://github.com/vijeta-kavthekar/speakr2
 speakr2 --help
-speakr2 inspect my-table.xlsx            # describe the table and draft a config
-speakr2 validate -c speakr2.draft.yaml
+speakr2 inspect my-table.xlsx                  # describe the table and draft a config
+speakr2 validate -c speakr2.yaml
+speakr2 voices -c speakr2.yaml --sample        # 5 sample lines per language, for a native speaker
+speakr2 generate -c speakr2.yaml --sample 5    # 5 files per language into out/<project>/preview
+speakr2 generate -c speakr2.yaml               # every file, into out/<project>/files
 ```
+
+The first run downloads the voice model (about 350 MB) once. Later runs only remake files whose text, voice, word list, sounds or audio settings changed.
 
 ## Developing
 

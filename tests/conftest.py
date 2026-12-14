@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import math
 import shutil
+import struct
+import wave
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -28,11 +31,27 @@ def quiz_dir(tmp_path: Path) -> Path:
     """
     shutil.copy(FIXTURES / "quiz.yaml", tmp_path / "quiz.yaml")
     write_quiz_xlsx(tmp_path / "quiz.xlsx", complete_quiz_rows())
-    for rel in ("lexicons/en.txt", "sounds/tick.wav", "sounds/chime.wav"):
-        target = tmp_path / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"")
+    (tmp_path / "lexicons").mkdir()
+    (tmp_path / "lexicons" / "en.txt").write_text("", encoding="utf-8")
+    write_tone(tmp_path / "sounds" / "tick.wav", 1000, 0.05)
+    write_tone(tmp_path / "sounds" / "chime.wav", 660, 0.4)
     return tmp_path
+
+
+def write_tone(path: Path, pitch: float, seconds: float, rate: int = 24000) -> Path:
+    """A short invented sound effect: a sine tone as a 16-bit mono WAV file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    count = int(seconds * rate)
+    frames = b"".join(
+        struct.pack("<h", int(8000 * math.sin(2 * math.pi * pitch * i / rate)))
+        for i in range(count)
+    )
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(frames)
+    return path
 
 
 @pytest.fixture

@@ -129,6 +129,10 @@ class KokoroEngine(Engine):
     def __init__(self) -> None:
         self._model: Any = None
 
+    @property
+    def version(self) -> str:
+        return f"kokoro:{MODEL.sha256[:12]}:{VOICES.sha256[:12]}"
+
     def voices(self) -> list[Voice]:
         return [Voice(v, _PREFIX[v[0]][0], _describe(v)) for v in _VOICE_IDS]
 

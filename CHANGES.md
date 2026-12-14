@@ -51,3 +51,20 @@ Decisions made while building that SPEC.md does not spell out. SPEC.md itself st
 - **Long text** is split at sentence ends (including the Hindi `।`) into pieces of up to 250 characters, joined with a 0.25-second pause.
 - **Silent audio** is encoded without loudness levelling, which cannot measure silence.
 - **`speakr2 voices`** lists every Kokoro voice by language. With `-c` it checks the configured voices; with `--sample` it writes the same 5 lines per language to `out/<project>/voices/`, or to `--out`. The lines include a plural possessive and a rare name.
+
+## Step 5: generate
+
+- **Output folders.** Everything goes under `out/<project>/` next to the config, which git ignores:
+  - `files/`: files at their recipe paths;
+  - `preview/`: `--sample` files, never recorded or uploaded;
+  - `state.json`: each file's fingerprint, size and length;
+  - `cache/lines/`: spoken lines.
+- **Fingerprints** cover the spoken text after templates are filled in, the language, the engine and model version, voice, speed, word-list contents, the steps in order (pauses, repeat counts and beats), the sound files' contents and the audio settings. A file is also rebuilt if it was deleted. A Speakr2 format number lets a future release rebuild everything once if it changes how files are put together.
+- **The line cache** is keyed by text, language, engine version, voice, speed and word list, so lines survive between runs: `--force` re-encodes every file without speaking anything again.
+- **`repeat`** plays the sound at the start of each beat (`every` seconds), so `times: 5, every: 1.0` lasts 5 seconds whatever the sound's length.
+- **Validation errors stop generate** before anything is made. Warnings are counted in the summary.
+- **Rows with no text** in a language, or partial text in an optional language, are recorded as `missing-text` and made in no file.
+- **A line that fails** fails only the files that use it. Failed files are not recorded, so the next run tries them again, and generate exits with code 1.
+- **`--where`** compares values ignoring case, so `Topic=animals` matches `Animals` and `Level=1` matches a cell holding the number 1. Naming a column no table has is an error.
+- **`--sample N`** takes the first N files per language in table order.
+- **CPU cores.** Lines are spoken one at a time, because the voice model already uses every core for each line and espeak-ng is not safe to run in parallel threads. Joining and encoding then run in parallel, one ffmpeg process per core.

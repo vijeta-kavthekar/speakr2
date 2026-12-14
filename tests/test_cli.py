@@ -54,7 +54,6 @@ def test_validate_missing_file(quiz_dir: Path, capsys: pytest.CaptureFixture[str
 @pytest.mark.parametrize(
     "args",
     [
-        ["generate", "--lang", "hi,es", "--where", "Topic=Animals", "Level=1"],
         ["upload", "--changed"],
         ["verify"],
         ["run", "--yes"],
@@ -69,7 +68,7 @@ def test_unbuilt_commands_say_so(
 
 
 def test_unknown_language(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["generate", "-c", str(quiz_dir / "quiz.yaml"), "--lang", "fr"])
+    code = main(["upload", "-c", str(quiz_dir / "quiz.yaml"), "--lang", "fr"])
     assert code == EXIT_USAGE
     assert "fr not in this config" in capsys.readouterr().err
 
