@@ -88,6 +88,11 @@ class Engine(ABC):
 
     name: str = ""
 
+    @property
+    def version(self) -> str:
+        """Changes whenever the same text would sound different, such as a new model file."""
+        return self.name
+
     @abstractmethod
     def voices(self) -> list[Voice]:
         """Every voice the engine offers."""

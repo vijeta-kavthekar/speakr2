@@ -12,7 +12,7 @@ import numpy as np
 from speakr2.config import AudioSpec
 from speakr2.engines.base import Audio
 
-__all__ = ["AudioError", "encode", "find_ffmpeg", "silence"]
+__all__ = ["AudioError", "encode", "find_ffmpeg", "load_sound", "silence"]
 
 _CODECS = {
     "mp3": ["-c:a", "libmp3lame"],
@@ -34,6 +34,19 @@ def find_ffmpeg() -> str:
             "it is on the PATH, or set SPEAKR2_FFMPEG to its full path."
         )
     return found
+
+
+def load_sound(path: Path, sample_rate: int) -> Audio:
+    """Decode any sound file ffmpeg can read into mono samples at ``sample_rate``."""
+    command = [
+        find_ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(path),
+        "-f", "f32le", "-ac", "1", "-ar", str(sample_rate), "pipe:1",
+    ]  # fmt: skip
+    result = subprocess.run(command, capture_output=True, check=False)
+    if result.returncode != 0:
+        message = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise AudioError(f"ffmpeg could not read {path}: {message[-1] if message else 'error'}")
+    return Audio(np.frombuffer(result.stdout, dtype="<f4").astype(np.float32), sample_rate)
 
 
 def silence(seconds: float, sample_rate: int) -> Audio:

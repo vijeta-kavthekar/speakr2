@@ -10,9 +10,9 @@ from dataclasses import dataclass
 
 from speakr2 import template
 from speakr2.config import Config, RecipeSpec, RepeatStep, SayStep
-from speakr2.tables import Row, Table
+from speakr2.tables import Row, Table, cell_text
 
-__all__ = ["Job", "jobs_for", "path_columns", "say_columns", "values_for"]
+__all__ = ["Job", "jobs_for", "matches", "path_columns", "say_columns", "values_for"]
 
 Variant = tuple[str, int | float | str]
 
@@ -78,3 +78,12 @@ def jobs_for(config: Config, name: str, table: Table, langs: list[str]) -> Itera
             continue
         for variant in variants:
             yield Job(name, row, variant)
+
+
+def matches(row: Row, where: dict[str, str]) -> bool:
+    """Whether a row has every ``--where`` value, ignoring case: ``Level=1`` matches 1.0."""
+    for column, wanted in where.items():
+        text = cell_text(row.values.get(column))
+        if text is None or text.casefold() != wanted.casefold():
+            return False
+    return True

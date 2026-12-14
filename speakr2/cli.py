@@ -133,6 +133,33 @@ def cmd_voices(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_generate(args: argparse.Namespace) -> int:
+    from speakr2 import paths
+    from speakr2.generate import GenerateError, generate
+
+    config = _load(args)
+    if args.sample is not None and args.sample < 1:
+        raise UsageError("--sample: give a number of files per language, 1 or more")
+    try:
+        result = generate(
+            config, args.langs, args.where_filter, sample=args.sample, force=args.force
+        )
+    except GenerateError as exc:
+        if exc.report is not None:
+            print(exc.report.format(), file=sys.stderr)
+        print(f"speakr2: nothing generated: {exc}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    folder = paths.preview_dir(config) if args.sample else paths.files_dir(config)
+    print(f"Generated {config.project} into {folder}")
+    print(result.summary(args.langs))
+    if result.warnings:
+        print(f"{result.warnings} validation warning(s); run speakr2 validate to see them.")
+    for entry in result.entries:
+        if entry.status == "failed":
+            print(f"  failed: {entry.path} ({entry.location}): {entry.error}", file=sys.stderr)
+    return EXIT_OK if result.ok else EXIT_PROBLEMS
+
+
 def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
     def run(args: argparse.Namespace) -> int:
         if getattr(args, "config", None):
@@ -201,7 +228,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_filters(p)
     p.add_argument("--sample", type=int, metavar="N", help="make N files per language to preview/")
     p.add_argument("--force", action="store_true", help="rebuild even unchanged files")
-    p.set_defaults(func=_not_built("generate"))
+    p.set_defaults(func=cmd_generate)
 
     p = sub.add_parser("upload", help="upload audio to storage (dry run without --yes)")
     _add_config(p)
