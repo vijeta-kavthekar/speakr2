@@ -9,6 +9,7 @@ from pathlib import Path
 
 from speakr2 import __version__
 from speakr2.config import Config, ConfigError, load_config, missing_files
+from speakr2.readers import ReaderError
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -78,6 +79,21 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    from speakr2.inspect import draft_config, inspect_file, report
+
+    out: Path = args.out
+    if out.exists() and not args.force:
+        raise UsageError(
+            f"{out} already exists; use --force to replace it or --out to pick another"
+        )
+    found = inspect_file(args.file)
+    print(report(found))
+    out.write_text(draft_config(found, out), encoding="utf-8")
+    print(f"\nDraft config written to {out}. Check every line marked CONFIRM before using it.")
+    return EXIT_OK
+
+
 def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
     def run(args: argparse.Namespace) -> int:
         if getattr(args, "config", None):
@@ -118,7 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("inspect", help="describe a table, detect languages, draft a config")
     p.add_argument("file", type=Path, help="spreadsheet to inspect (.xlsx, .csv or .json)")
-    p.set_defaults(func=_not_built("inspect"))
+    p.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        default=Path("speakr2.draft.yaml"),
+        metavar="FILE",
+        help="where to write the draft config (default: speakr2.draft.yaml)",
+    )
+    p.add_argument("--force", action="store_true", help="replace the draft if it exists")
+    p.set_defaults(func=cmd_inspect)
 
     p = sub.add_parser("validate", help="check the config, rows, scripts and unknown words")
     _add_config(p)
@@ -170,6 +195,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         result: int = args.func(args)
     except ConfigError as exc:
         print(exc, file=sys.stderr)
+        return EXIT_PROBLEMS
+    except ReaderError as exc:
+        print(f"speakr2: {exc}", file=sys.stderr)
         return EXIT_PROBLEMS
     except UsageError as exc:
         parser.print_usage(sys.stderr)
