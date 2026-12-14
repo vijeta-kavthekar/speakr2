@@ -6,13 +6,15 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from speakr2.config import AudioSpec
 from speakr2.engines.base import Audio
+from speakr2.sounds import SoundError, read_wav_info
 
-__all__ = ["AudioError", "encode", "find_ffmpeg", "load_sound", "silence"]
+__all__ = ["AudioError", "encode", "find_ffmpeg", "load_sound", "resample", "silence"]
 
 _CODECS = {
     "mp3": ["-c:a", "libmp3lame"],
@@ -36,17 +38,46 @@ def find_ffmpeg() -> str:
     return found
 
 
-def load_sound(path: Path, sample_rate: int) -> Audio:
-    """Decode any sound file ffmpeg can read into mono samples at ``sample_rate``."""
-    command = [
-        find_ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(path),
-        "-f", "f32le", "-ac", "1", "-ar", str(sample_rate), "pipe:1",
-    ]  # fmt: skip
-    result = subprocess.run(command, capture_output=True, check=False)
+def _ffmpeg_samples(command: list[str], data: bytes | None, what: str) -> np.ndarray[Any, Any]:
+    result = subprocess.run(command, input=data, capture_output=True, check=False)
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise AudioError(f"ffmpeg could not read {path}: {message[-1] if message else 'error'}")
-    return Audio(np.frombuffer(result.stdout, dtype="<f4").astype(np.float32), sample_rate)
+        raise AudioError(f"ffmpeg could not {what}: {message[-1] if message else 'error'}")
+    return np.frombuffer(result.stdout, dtype="<f4").astype(np.float32)
+
+
+def load_sound(path: Path, sample_rate: int, channels: int = 1) -> Audio:
+    """Read a WAV sound effect, converted to ``sample_rate`` and ``channels``.
+
+    The file is checked first (16-bit or 24-bit PCM, mono or stereo, common rate), so a
+    wrong file gets a message saying how to export it, not an ffmpeg error.
+    """
+    try:
+        info = read_wav_info(path)
+    except SoundError as exc:
+        raise AudioError(str(exc)) from None
+    command = [find_ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(path)]
+    if info.channels == 2 and channels == 1:
+        # Average the two sides; ffmpeg's default mix is 3 dB louder than either side.
+        command += ["-af", "pan=mono|c0=0.5*c0+0.5*c1"]
+    command += ["-f", "f32le", "-ac", str(channels), "-ar", str(sample_rate), "pipe:1"]
+    samples = _ffmpeg_samples(command, None, f"read {path}")
+    if channels > 1:
+        samples = samples.reshape(-1, channels)
+    return Audio(samples, sample_rate)
+
+
+def resample(audio: Audio, sample_rate: int) -> Audio:
+    """Mono ``audio`` at another sample rate."""
+    if audio.sample_rate == sample_rate:
+        return audio
+    command = [
+        find_ffmpeg(), "-hide_banner", "-loglevel", "error",
+        "-f", "f32le", "-ar", str(audio.sample_rate), "-ac", "1", "-i", "pipe:0",
+        "-f", "f32le", "-ar", str(sample_rate), "-ac", "1", "pipe:1",
+    ]  # fmt: skip
+    data = np.ascontiguousarray(audio.samples, dtype="<f4").tobytes()
+    return Audio(_ffmpeg_samples(command, data, "resample a line"), sample_rate)
 
 
 def silence(seconds: float, sample_rate: int) -> Audio:
@@ -71,7 +102,7 @@ def encode(audio: Audio, path: Path, spec: AudioSpec) -> None:
         "-ar",
         str(audio.sample_rate),
         "-ac",
-        "1",
+        str(audio.samples.shape[1] if audio.samples.ndim == 2 else 1),
         "-i",
         "pipe:0",
         "-af",

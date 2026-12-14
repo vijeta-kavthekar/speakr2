@@ -42,7 +42,11 @@ class Limits:
 
 @dataclass(frozen=True)
 class Audio:
-    """Mono audio: float samples between -1 and 1."""
+    """Float samples between -1 and 1: one row per frame, and a column per channel if stereo.
+
+    Engines always return mono (one dimension). Recipes are assembled in the project's
+    channels, so stereo audio has the shape ``(frames, 2)``.
+    """
 
     samples: Samples
     sample_rate: int

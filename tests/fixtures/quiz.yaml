@@ -27,7 +27,9 @@ languages:
 audio: { format: mp3, bitrate: 40k, channels: 1, sample_rate: 24000, loudness: -16 }
 
 sounds:
-  tick: sounds/tick.wav
+  ticks-3s: sounds/ticks-3s.wav         # a ticking sound for each thinking time
+  ticks-5s: sounds/ticks-5s.wav
+  ticks-8s: sounds/ticks-8s.wav
   chime: sounds/chime.wav
 
 variants:
@@ -40,7 +42,7 @@ recipes:
     steps:
       - say: "{Question}"              # resolves to Question (hi) for Hindi, and so on
       - pause: 0.4
-      - repeat: { sound: tick, times: "{think}", every: 1.0 }
+      - sound: "ticks-{think}s"          # picked by thinking time: ticks-3s, ticks-5s, ticks-8s
       - sound: chime
       - say: "{Answer}"
       - pause: 0.3

@@ -134,15 +134,32 @@ class PauseStep(_Model):
 
 
 class SoundStep(_Model):
-    sound: str = Field(min_length=1)
+    sound: str = Field(
+        min_length=1,
+        description="A name from sounds; may use the variant placeholder, as 'ticks-{think}s'.",
+    )
+
+    @field_validator("sound")
+    @classmethod
+    def _sound(cls, value: str) -> str:
+        template.parse(value)
+        return value
 
 
 class RepeatSpec(_Model):
-    sound: str = Field(min_length=1)
+    sound: str = Field(
+        min_length=1, description="A name from sounds; may use the variant placeholder."
+    )
     times: int | str = Field(description="A count, or one placeholder such as '{think}'.")
     every: float = Field(
         gt=0, le=60, description="Seconds from the start of one sound to the next."
     )
+
+    @field_validator("sound")
+    @classmethod
+    def _sound(cls, value: str) -> str:
+        template.parse(value)
+        return value
 
     @field_validator("times")
     @classmethod
@@ -217,7 +234,7 @@ class RecipeSpec(_Model):
                 found.append(step.say)
             elif isinstance(step, RepeatStep) and isinstance(step.repeat.times, str):
                 found.append(step.repeat.times)
-        return found
+        return found + self.sound_names()
 
     def sound_names(self) -> list[str]:
         names = []
@@ -330,8 +347,17 @@ class Config(_Model):
             if variant is not None and variant not in self.variants:
                 problems.append(f"{where}.for_each_variant: no variant {variant!r} in variants")
             for sound in recipe.sound_names():
-                if sound not in self.sounds:
-                    problems.append(f"{where}: no sound {sound!r} in sounds")
+                names = {p.name for p in template.placeholders(sound)}
+                if not names:
+                    if sound not in self.sounds:
+                        problems.append(f"{where}: no sound {sound!r} in sounds")
+                elif names - {variant}:
+                    # Sounds are files named in the config, so only a variant can pick one;
+                    # validate checks a sound exists for every variant value.
+                    problems.append(
+                        f"{where}: sound {sound!r} can only use the variant placeholder"
+                        + (f" {{{variant}}}" if variant else ", and the recipe has no variant")
+                    )
             used = {p.name for t in recipe.templates() for p in template.placeholders(t)}
             for other in sorted(used & self.variants.keys()):
                 if other != variant:

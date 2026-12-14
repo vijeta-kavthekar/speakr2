@@ -9,7 +9,6 @@ import pytest
 from speakr2.config import (
     ConfigError,
     PauseStep,
-    RepeatStep,
     SayStep,
     SoundStep,
     load_config,
@@ -41,12 +40,13 @@ def test_spec_example_loads(quiz_dir: Path) -> None:
     assert [type(s) for s in steps] == [
         SayStep,
         PauseStep,
-        RepeatStep,
+        SoundStep,
         SoundStep,
         SayStep,
         PauseStep,
         SayStep,
     ]
+    assert steps[2] == SoundStep(sound="ticks-{think}s")
     assert config.base_dir == quiz_dir.resolve()
     assert config.resolve("sounds/tick.wav") == quiz_dir.resolve() / "sounds/tick.wav"
     assert missing_files(config) == []

@@ -86,7 +86,7 @@ One YAML file per project, kept in that project's own repository.
 | `source` | File, tables, id column, language layout, row filter |
 | `languages` | Which languages to make, and the engine, voice, speed and word list for each |
 | `audio` | Format, bitrate, channels, sample rate, loudness |
-| `sounds` | Named sound-effect files |
+| `sounds` | Named sound-effect files: WAV, 16-bit or 24-bit PCM, mono or stereo, at any common sample rate (8 to 96 kHz). Each is converted to the project's `audio` sample rate and channels when loaded. A `sound` or `repeat` step can pick one by variant, as `ticks-{think}s`. |
 | `recipes` | How a row becomes a file, step by step |
 | `variants` | Several files per row, such as different pause lengths |
 | `paths` and `groups` | File naming and how uploads and reports are grouped |
@@ -123,7 +123,9 @@ languages:
 audio: { format: mp3, bitrate: 40k, channels: 1, sample_rate: 24000, loudness: -16 }
 
 sounds:
-  tick: sounds/tick.wav
+  ticks-3s: sounds/ticks-3s.wav         # a ticking sound for each thinking time
+  ticks-5s: sounds/ticks-5s.wav
+  ticks-8s: sounds/ticks-8s.wav
   chime: sounds/chime.wav
 
 variants:
@@ -136,7 +138,7 @@ recipes:
     steps:
       - say: "{Question}"              # resolves to Question (hi) for Hindi, and so on
       - pause: 0.4
-      - repeat: { sound: tick, times: "{think}", every: 1.0 }
+      - sound: "ticks-{think}s"          # picked by thinking time: ticks-3s, ticks-5s, ticks-8s
       - sound: chime
       - say: "{Answer}"
       - pause: 0.3
