@@ -8,7 +8,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from speakr2 import __version__
+from speakr2.audio import AudioError
+from speakr2.cache import CacheError
 from speakr2.config import Config, ConfigError, load_config
+from speakr2.engines import EngineError
 from speakr2.readers import ReaderError
 
 EXIT_OK = 0
@@ -90,6 +93,46 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_voices(args: argparse.Namespace) -> int:
+    from speakr2.engines import ENGINES, EngineError, get_engine
+
+    if args.config is None:
+        if args.sample:
+            raise UsageError("--sample needs a project config: speakr2 voices -c FILE --sample")
+        for name in ENGINES:
+            if name == "fake":
+                continue
+            engine = get_engine(name)
+            print(f"Engine {name}:")
+            by_lang: dict[str, list[str]] = {}
+            for voice in engine.voices():
+                by_lang.setdefault(voice.lang, []).append(f"{voice.id} ({voice.description})")
+            for lang, names in by_lang.items():
+                print(f"  {lang}: {', '.join(names)}")
+        return EXIT_OK
+
+    config = _load(args)
+    problems = 0
+    for lang in args.langs:
+        spec = config.languages[lang]
+        try:
+            problem = get_engine(spec.engine).check_voice(lang, spec.voice)
+        except EngineError as exc:
+            problem = str(exc)
+        status = f"problem: {problem}" if problem else "ok"
+        print(f"{lang}: {spec.engine} {spec.voice} at speed {spec.speed} ({status})")
+        problems += bool(problem)
+    if problems or not args.sample:
+        return EXIT_PROBLEMS if problems else EXIT_OK
+    from speakr2.voices import make_samples
+
+    out = args.out or config.resolve("out") / config.project / "voices"
+    for path in make_samples(config, args.langs, out):
+        print(f"  wrote {path}")
+    print(f"\nSample lines are in {out}. Ask a fluent speaker to approve each voice.")
+    return EXIT_OK
+
+
 def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
     def run(args: argparse.Namespace) -> int:
         if getattr(args, "config", None):
@@ -149,7 +192,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("voices", help="list voices; make sample lines in every language")
     p.add_argument("-c", "--config", type=Path, metavar="FILE", help="project config (YAML)")
     p.add_argument("--sample", action="store_true", help="make the same sample lines per language")
-    p.set_defaults(func=_not_built("voices"))
+    p.add_argument("--lang", metavar="CODES", help="only these languages, comma separated")
+    p.add_argument("--out", type=Path, metavar="FOLDER", help="where to write the samples")
+    p.set_defaults(func=cmd_voices)
 
     p = sub.add_parser("generate", help="make audio for new and changed rows")
     _add_config(p)
@@ -192,7 +237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return EXIT_PROBLEMS
-    except ReaderError as exc:
+    except (ReaderError, EngineError, AudioError, CacheError) as exc:
         print(f"speakr2: {exc}", file=sys.stderr)
         return EXIT_PROBLEMS
     except UsageError as exc:

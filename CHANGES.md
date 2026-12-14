@@ -35,3 +35,19 @@ Decisions made while building that SPEC.md does not spell out. SPEC.md itself st
 - **Long text** warns above 300 characters. Engines may set their own limit later.
 - **Fixed text in a recipe**, such as `say: "Question: {Question}"`, warns, because the words would be read the same in every language.
 - **Shared-text fallback** (step 2) warns when a language uses a plain shared column because it has no column of its own.
+
+## Step 4: voice engines
+
+- **Kokoro runs through kokoro-onnx, not sherpa-onnx** (decided by the product owner on 2026-12-14). sherpa-onnx 2.0 reads Kokoro text only in English and Chinese: it dropped espeak-ng, which turned Hindi and Spanish text into speech sounds. kokoro-onnx runs the same Kokoro v1.0 model and voices for every language, reading text with espeak-ng. SPEC.md is updated to match.
+  - Configs still say `engine: kokoro`. A sherpa-onnx engine can be added later as another entry in `speakr2/engines/`, for example for English only, without touching anything else.
+  - espeak-ng (GPL-3.0) is only a dependency installed by pip. None of its code is in this repository. The README's licence section names it.
+- **Model files** are `kokoro-v1.0.onnx` (325 MB) and `voices-v1.0.bin` (28 MB) from the kokoro-onnx release `model-files-v1.0`, checked against pinned SHA-256 sums. They are cached in `%LOCALAPPDATA%\speakr2\cache`, `~/Library/Caches/speakr2` or `~/.cache/speakr2`; `SPEAKR2_CACHE` overrides this.
+- **Word-list respellings.**
+  - A plain respelling is read as one lower-case word by the line's language rules: `n-GOH-zee` is read as `ngohzee`, because espeak-ng spells out capitals letter by letter.
+  - Phonemes between slashes (`/ŋɡˈəʊzi/`) are used exactly.
+  - A listed word with no respelling is read as written.
+- **Unknown words.** espeak-ng pronounces any word by rule, so Kokoro cannot tell validate which words it does not know. Validate keeps its step 3 checks: names mid-sentence and capital-letter abbreviations.
+- **Voice checks.** Validate now reports an unknown engine, an unknown voice, or a voice for another language (for example `bf_emma` for Hindi) as an error.
+- **Long text** is split at sentence ends (including the Hindi `।`) into pieces of up to 250 characters, joined with a 0.25-second pause.
+- **Silent audio** is encoded without loudness levelling, which cannot measure silence.
+- **`speakr2 voices`** lists every Kokoro voice by language. With `-c` it checks the configured voices; with `--sample` it writes the same 5 lines per language to `out/<project>/voices/`, or to `--out`. The lines include a plural possessive and a rare name.

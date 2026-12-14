@@ -37,6 +37,17 @@ ruff check . && ruff format --check .
 mypy
 ```
 
-## Licence
+## Voice model and licences
 
-Apache 2.0. See [LICENSE](LICENSE).
+Speakr2 is licensed under Apache 2.0. See [LICENSE](LICENSE).
+
+It relies on these separately installed parts. None of their code or files is copied into this repository:
+
+| Part | What it does | Licence |
+| --- | --- | --- |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) v1.0 | The voice model. It is downloaded once on first use into a cache folder (`SPEAKR2_CACHE` to move it), never into the repository. | Apache 2.0 |
+| [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Runs Kokoro with onnxruntime | MIT |
+| [espeak-ng](https://github.com/espeak-ng/espeak-ng), via the `espeakng-loader` and `phonemizer-fork` packages | Turns text into speech sounds for every language | GPL-3.0 |
+| [ffmpeg](https://ffmpeg.org) | Levels and encodes audio. Install it yourself. | LGPL/GPL |
+
+espeak-ng and phonemizer are GPL-3.0. Speakr2 only uses them as installed Python packages, the same way it uses its other dependencies. If you redistribute Speakr2 bundled together with them, for example as a single executable, check what the GPL asks of you.
