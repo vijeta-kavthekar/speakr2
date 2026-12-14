@@ -54,8 +54,6 @@ def test_validate_missing_file(quiz_dir: Path, capsys: pytest.CaptureFixture[str
 @pytest.mark.parametrize(
     "args",
     [
-        ["upload", "--changed"],
-        ["verify"],
         ["run", "--yes"],
     ],
 )
@@ -65,6 +63,15 @@ def test_unbuilt_commands_say_so(
     code = main([*args, "-c", str(quiz_dir / "quiz.yaml")])
     assert code == EXIT_NOT_BUILT
     assert "not built yet" in capsys.readouterr().err
+
+
+def test_upload_needs_storage(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = quiz_dir / "quiz.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text[: text.index("storage:")], encoding="utf-8")
+    for command in ("upload", "verify"):
+        assert main([command, "-c", str(path)]) == 1
+        assert "the config has no storage section" in capsys.readouterr().err
 
 
 def test_unknown_language(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:

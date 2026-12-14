@@ -53,3 +53,4 @@ storage:
   kind: s3                             # Cloudflare R2 uses the S3 interface
   bucket: my-audio-bucket
   public_base_url: https://audio.example.com
+  cache_control: "public, max-age=86400"  # optional; one day is the default

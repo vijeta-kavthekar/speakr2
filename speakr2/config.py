@@ -237,6 +237,16 @@ class StorageSpec(_Model):
     bucket: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]+[a-z0-9]$")
     public_base_url: str = Field(pattern=r"^https?://[^\s/]+(/[^\s]*)?$")
     prefix: str = Field("", description="Folder inside the bucket that every path goes under.")
+    cache_control: str = Field(
+        "public, max-age=86400",
+        min_length=1,
+        pattern=r"^[ -~]+$",
+        description=(
+            "Cache-Control header for uploaded files. An edited row is remade at the same "
+            "address, so this is how long a listener can keep hearing the old clip. Shorter "
+            "means edits show sooner; longer means fewer downloads."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod

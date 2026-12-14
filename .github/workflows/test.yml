@@ -27,7 +27,13 @@ jobs:
           cache: pip
       - name: Install ffmpeg
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        # A mirror sometimes stalls: give up after 5 minutes and try once more.
+        timeout-minutes: 12
+        run: |
+          for attempt in 1 2; do
+            timeout 300 sh -c 'sudo apt-get update && sudo apt-get install -y ffmpeg' && exit 0
+          done
+          exit 1
       - name: Install
         run: python -m pip install -e ".[dev]"
       - name: Lint

@@ -68,3 +68,23 @@ Decisions made while building that SPEC.md does not spell out. SPEC.md itself st
 - **`--where`** compares values ignoring case, so `Topic=animals` matches `Animals` and `Level=1` matches a cell holding the number 1. Naming a column no table has is an error.
 - **`--sample N`** takes the first N files per language in table order.
 - **CPU cores.** Lines are spoken one at a time, because the voice model already uses every core for each line and espeak-ng is not safe to run in parallel threads. Joining and encoding then run in parallel, one ffmpeg process per core.
+
+## Step 6: upload and verify
+
+- **Already stored means same content.** Upload compares each file's MD5 with the ETag storage reports, which for a file sent in one piece is its MD5. This catches files uploaded by hand too. Each object also carries its fingerprint as `speakr2-fingerprint` metadata.
+- **Only generated, up-to-date files are uploaded.** A file in scope is reported and skipped in two cases. If it was never generated, it is `not-generated`. If its row changed since generate, it is `out-of-date`, so stale audio never goes out. Either makes upload exit with code 1.
+- **Validation errors stop upload**, as they stop generate.
+- **`--changed`** means files whose current version Speakr2 has not yet uploaded. Speakr2 records each upload in `state.json`; a file it finds already stored counts as uploaded. The step 1 help text said "changed in the last run", which stops meaning anything after a run that changed nothing.
+- **Orphans** are stored files under the storage prefix that no row in any language points to now: deleted rows, renamed paths, text removed. They are listed on every upload, dry run or not, and never deleted.
+- **Order.** Speakr2 uploads only audio today, so the spec's "index file goes last" rule has nothing to apply to yet. The code marks where an index upload would go, after the audio.
+- **Headers.** `Content-Type` comes from the file type (`audio/mpeg`, `audio/wav`, `audio/ogg`).
+- **Cache lifetime is a setting, one day by default** (decided by the product owner). SPEC.md asked for "a long cache lifetime". That was wrong: an edited row is remade at the same address, so a long cache keeps serving the old clip.
+  - A new `storage.cache_control` setting gives the `Cache-Control` header, `public, max-age=86400` by default. The config reference explains the trade-off: shorter means edits show sooner, longer means fewer downloads.
+  - SPEC.md's upload section, config reference and example config are corrected.
+  - A new value applies to files uploaded from then on. Files already stored with the same content keep the header they were uploaded with.
+- **Keys.**
+  - The three settings come from the environment, or from a `.env` file next to the config or in the current folder. Only `SPEAKR2_*` names are read, and a value already in the environment wins. `.env.example` shows the names.
+  - Every storage error has the endpoint, key id and secret replaced by their names before it is printed. Tests send a failing request and check all output and every file a run writes. They also check that nothing git tracks looks like a filled-in key.
+- **A config without `storage`** is valid for inspect, validate and generate. Upload and verify say the section is missing.
+- **Verify** asks each public address for headers only. A file passes if the address answers 200, the content type matches, and the size equals the local file. It needs no keys.
+- **CI.** Installing ffmpeg now gives up after 5 minutes and tries once more. On PR 5 a stalled package mirror hung one job for 10 minutes.
