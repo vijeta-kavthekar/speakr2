@@ -24,7 +24,6 @@ from speakr2.storage import Storage, StorageError
 from speakr2.tables import load_tables
 
 __all__ = [
-    "CACHE_CONTROL",
     "CONTENT_TYPES",
     "Item",
     "UploadResult",
@@ -39,10 +38,6 @@ Action = Literal[
 ]
 
 CONTENT_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg"}
-
-#: Seven days. A changed file keeps its address, so a longer lifetime would keep serving the
-#: old audio to listeners who already played it.
-CACHE_CONTROL = "public, max-age=604800"
 
 
 @dataclass
@@ -211,7 +206,9 @@ def upload(
             local = files / item.entry.path
             content_type = CONTENT_TYPES.get(local.suffix, "application/octet-stream")
             try:
-                storage.put(item.key, local, content_type, CACHE_CONTROL, item.entry.fingerprint)
+                storage.put(
+                    item.key, local, content_type, spec.cache_control, item.entry.fingerprint
+                )
             except (StorageError, OSError) as exc:
                 item.action = "failed"
                 item.error = str(exc)

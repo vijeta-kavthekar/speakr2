@@ -90,7 +90,7 @@ One YAML file per project, kept in that project's own repository.
 | `recipes` | How a row becomes a file, step by step |
 | `variants` | Several files per row, such as different pause lengths |
 | `paths` and `groups` | File naming and how uploads and reports are grouped |
-| `storage` | Where to upload and the public address |
+| `storage` | Where to upload, the public address, an optional `prefix` folder, and `cache_control`: the Cache-Control header for uploaded files, `public, max-age=86400` (one day) by default. An edited row is remade at the same address, so this is how long listeners and CDNs may keep the old clip. Shorter means edits show sooner; longer means fewer downloads. A new value applies to files uploaded from then on. |
 
 The example below ships in the repository as `examples/quiz/` with invented data: a small spoken quiz with topics and levels in three languages. It shows every feature without naming any real project.
 
@@ -149,6 +149,7 @@ storage:
   kind: s3                             # Cloudflare R2 uses the S3 interface
   bucket: my-audio-bucket
   public_base_url: https://audio.example.com
+  cache_control: "public, max-age=86400"  # optional; one day is the default
 ```
 
 **Column names resolve per language.** In a wide layout `{Question}` becomes `Question (hi)` when making Hindi; in long and tab layouts it reads the row for that language. Columns like `ID`, `Topic` and `Level` are shared.
@@ -202,7 +203,7 @@ storage:
 - **No wasted uploads.** Skips files already stored with the same fingerprint.
 - **Order.** Audio first; any index file a project uploads goes last, so an app never sees an index that points to missing audio.
 - **Never deletes** in version 1. Unused files are listed as orphans for a person to remove.
-- **Headers.** Correct content type and a long cache lifetime.
+- **Headers.** Correct content type, and the project's `storage.cache_control`: one day by default. An edited row is remade at the same address, not a new one, so a long lifetime would keep serving the old clip.
 
 ### 5. Map
 

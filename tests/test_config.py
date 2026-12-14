@@ -222,3 +222,16 @@ def test_unicode_config(write_config: WriteConfig, quiz_raw: dict[str, Any]) -> 
     quiz_raw["source"]["tables"]["items"]["skip_when"] = {"Status": "बदलना है"}
     config = load_config(write_config(quiz_raw))
     assert config.source.tables["items"].skip_when == {"Status": "बदलना है"}
+
+
+def test_cache_control(write_config: WriteConfig, quiz_raw: dict[str, Any]) -> None:
+    config = load_config(write_config(quiz_raw))
+    assert config.storage is not None
+    assert config.storage.cache_control == "public, max-age=86400"
+    quiz_raw["storage"]["cache_control"] = "public, max-age=3600"
+    config = load_config(write_config(quiz_raw))
+    assert config.storage is not None
+    assert config.storage.cache_control == "public, max-age=3600"
+    quiz_raw["storage"]["cache_control"] = "no-cache\nX-Other: 1"
+    with pytest.raises(ConfigError, match=r"storage\.cache_control"):
+        load_config(write_config(quiz_raw))

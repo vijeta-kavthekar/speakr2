@@ -21,7 +21,7 @@ from speakr2.config import Config
 from speakr2.generate import generate, load_state
 from speakr2.storage import Storage, StorageError, Stored
 from speakr2.storage.s3 import S3Storage, load_env_file, redact
-from speakr2.upload import CACHE_CONTROL, UploadResult, upload
+from speakr2.upload import UploadResult, upload
 from speakr2.verify import verify
 from tests.conftest import Rows
 from tests.tables_data import QUIZ_HEADER
@@ -139,10 +139,18 @@ def test_headers(quiz: Callable[..., Config], s3: Any) -> None:
     upload(config, S3Storage(BUCKET), ["es"], yes=True)
     head = s3.head_object(Bucket=BUCKET, Key="audio/es/plants/l1/q-104-t3.mp3")
     assert head["ContentType"] == "audio/mpeg"
-    assert head["CacheControl"] == CACHE_CONTROL
+    assert head["CacheControl"] == "public, max-age=86400"
     state = load_state(paths.state_file(config))
     fingerprint = state["audio/es/plants/l1/q-104-t3.mp3"]["fingerprint"]
     assert head["Metadata"] == {"speakr2-fingerprint": fingerprint}
+
+
+def test_cache_control_setting(quiz: Callable[..., Config], s3: Any) -> None:
+    config = quiz(change_config=lambda d: d["storage"].update(cache_control="no-cache"))
+    generate(config, ["hi"])
+    upload(config, S3Storage(BUCKET), ["hi"], yes=True)
+    head = s3.head_object(Bucket=BUCKET, Key="audio/hi/plants/l1/q-104-t3.mp3")
+    assert head["CacheControl"] == "no-cache"
 
 
 def test_prefix(quiz: Callable[..., Config], s3: Any) -> None:
