@@ -28,7 +28,7 @@ from typing import Any, Literal
 import numpy as np
 
 from speakr2 import __version__, paths, template
-from speakr2.audio import AudioError, encode, load_sound
+from speakr2.audio import AudioError, encode, load_sound, resample
 from speakr2.config import Config, PauseStep, RepeatStep, SayStep, SoundStep
 from speakr2.engines import Engine, EngineError, get_engine
 from speakr2.engines.base import Audio
@@ -178,11 +178,14 @@ class _Context:
         self.spoken += 1
         return audio
 
-    def sound(self, name: str, rate: int) -> Audio:
-        if (name, rate) not in self._sounds:
+    def sound(self, name: str) -> Audio:
+        """A sound effect, converted to the project's sample rate and channels."""
+        audio = self.config.audio
+        key = (name, audio.sample_rate)
+        if key not in self._sounds:
             path = self.config.resolve(self.config.sounds[name])
-            self._sounds[(name, rate)] = load_sound(path, rate)
-        return self._sounds[(name, rate)]
+            self._sounds[key] = load_sound(path, audio.sample_rate, audio.channels)
+        return self._sounds[key]
 
 
 def _atomic_save(path: Path, samples: np.ndarray[Any, Any]) -> None:
@@ -215,11 +218,12 @@ def _plan(config: Config, ctx: _Context, job: Job) -> _Plan:
         elif isinstance(step, PauseStep):
             steps.append(("pause", step.pause))
         elif isinstance(step, SoundStep):
-            steps.append(("sound", step.sound))
+            steps.append(("sound", template.render(step.sound, values)))
         elif isinstance(step, RepeatStep):
             times = step.repeat.times
             count = int(float(template.render(times, values))) if isinstance(times, str) else times
-            steps.append(("repeat", (step.repeat.sound, count, step.repeat.every)))
+            sound = template.render(step.repeat.sound, values)
+            steps.append(("repeat", (sound, count, step.repeat.every)))
     sounds = {
         name: ctx.sound_digests[name]
         for kind, arg in steps
@@ -238,28 +242,41 @@ def _plan(config: Config, ctx: _Context, job: Job) -> _Plan:
     return _Plan(job, template.render(recipe.path, values), steps, fingerprint)
 
 
+def _frames(samples: np.ndarray[Any, Any], channels: int) -> np.ndarray[Any, Any]:
+    """Samples as ``(frames, channels)``: a mono line is played on every channel."""
+    if samples.ndim == 1:
+        samples = samples[:, None]
+    if samples.shape[1] != channels:
+        samples = np.repeat(samples[:, :1], channels, axis=1)
+    return samples
+
+
 def _assemble(ctx: _Context, plan: _Plan) -> Audio:
-    rate = ctx.engines[plan.job.lang].limits().sample_rate
+    """Join a file's steps at the project's sample rate and channels."""
+    rate = ctx.config.audio.sample_rate
+    channels = ctx.config.audio.channels
     parts: list[np.ndarray[Any, Any]] = []
     for kind, arg in plan.steps:
         if kind == "say":
-            parts.append(ctx.speak(plan.job.lang, arg).samples)
+            line = resample(ctx.speak(plan.job.lang, arg), rate)
+            parts.append(_frames(line.samples, channels))
         elif kind == "pause":
-            parts.append(np.zeros(round(arg * rate), dtype=np.float32))
+            parts.append(np.zeros((round(arg * rate), channels), dtype=np.float32))
         elif kind == "sound":
-            parts.append(ctx.sound(arg, rate).samples)
+            parts.append(_frames(ctx.sound(arg).samples, channels))
         else:
             name, times, every = arg
             if times <= 0:
                 continue
-            sound = ctx.sound(name, rate).samples
+            sound = _frames(ctx.sound(name).samples, channels)
             step = round(every * rate)
             length = max(times * step, (times - 1) * step + len(sound))
-            track = np.zeros(length, dtype=np.float32)
+            track = np.zeros((length, channels), dtype=np.float32)
             for i in range(times):
                 track[i * step : i * step + len(sound)] += sound
             parts.append(track)
-    samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+    joined = np.concatenate(parts) if parts else np.zeros((0, channels), dtype=np.float32)
+    samples = joined[:, 0] if channels == 1 else joined
     return Audio(np.clip(samples, -1.0, 1.0).astype(np.float32), rate)
 
 

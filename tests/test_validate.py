@@ -249,9 +249,11 @@ def test_fixed_text_in_recipe(quiz_dir: Path) -> None:
 
 
 def test_missing_file(quiz_dir: Path) -> None:
-    (quiz_dir / "sounds" / "tick.wav").unlink()
+    (quiz_dir / "sounds" / "ticks-3s.wav").unlink()
     report = validate(load_config(quiz_dir / "quiz.yaml"))
-    assert messages(report, "missing-file") == ["sounds.tick: file not found: sounds/tick.wav"]
+    assert messages(report, "missing-file") == [
+        "sounds.ticks-3s: file not found: sounds/ticks-3s.wav"
+    ]
 
 
 def test_report_limits_long_lists(quiz_dir: Path) -> None:

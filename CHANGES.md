@@ -88,3 +88,18 @@ Decisions made while building that SPEC.md does not spell out. SPEC.md itself st
 - **A config without `storage`** is valid for inspect, validate and generate. Upload and verify say the section is missing.
 - **Verify** asks each public address for headers only. A file passes if the address answers 200, the content type matches, and the size equals the local file. It needs no keys.
 - **CI.** Installing ffmpeg now gives up after 5 minutes and tries once more. On PR 5 a stalled package mirror hung one job for 10 minutes.
+
+## Sounds: picked by variant, WAV input
+
+Requested by the first project using Speakr2. SPEC.md's config reference and example quiz are updated to match.
+
+- **Variant placeholders in sound names.** A `sound` step or a `repeat` step's `sound` can use the recipe's variant placeholder, such as `sound: "ticks-{think}s"`. It is filled in from the current variant, the same way `say` text and `path` are.
+  - Only the variant placeholder is allowed. Sounds are files named in the config, so a row value such as `{ID}` cannot pick one; the config is refused with a message saying so. A placeholder in a recipe with no `for_each_variant` is refused too.
+  - Validate tries every variant value. A missing sound is an error naming the recipe, the variant and the sound, for example `recipes.question, think=8: no sound 'ticks-8s' in sounds (from 'ticks-{think}s')`. Errors stop generate and upload.
+  - The fingerprint records the sound each file actually uses, so replacing `ticks-5s.wav` remakes only the 5-second files.
+- **The example quiz** now plays a ticking clip picked by thinking time (`ticks-3s`, `ticks-5s`, `ticks-8s`) instead of repeating one tick. `repeat` is still available and also takes the placeholder.
+- **Sound files are WAV:** uncompressed PCM, 16-bit or 24-bit, mono or stereo, at a common rate (8, 11.025, 16, 22.05, 24, 32, 44.1, 48, 88.2 or 96 kHz). The extended header that editors often write for 24-bit and stereo files is read too.
+  - Validate checks every sound file. Anything else gets an error saying what the file is and how to export it, such as `chime.wav is 32-bit floating-point WAV; export it as 16-bit or 24-bit PCM WAV, mono or stereo`. MP3 files named `.wav` are recognised.
+- **Converted to the project's audio settings when loaded.**
+  - Sounds are converted to `audio.sample_rate` and `audio.channels`, and each file is now put together at those settings rather than at the voice's own rate. Speech is resampled to match when the two differ.
+  - In a stereo project, speech plays on both sides. A stereo sound in a mono project is mixed down by averaging its two sides; ffmpeg's default mix is 3 dB louder than either side.

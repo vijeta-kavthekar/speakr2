@@ -19,6 +19,7 @@ from speakr2.jobs import jobs_for, path_columns, say_columns
 from speakr2.lexicon import Lexicon, LexiconError, load_lexicon
 from speakr2.readers import ReaderError
 from speakr2.scripts.detect import expected_script, script_counts
+from speakr2.sounds import SoundError, read_wav_info
 from speakr2.tables import Row, Table, load_tables
 
 __all__ = ["LONG_TEXT", "Issue", "Report", "validate"]
@@ -102,6 +103,7 @@ def validate(
         report.add("error", "missing-file", problem)
     if not report.ok:
         return report
+    _check_sounds(config, report)
 
     lexicons: dict[str, Lexicon] = {}
     for lang in wanted:
@@ -181,6 +183,31 @@ def validate(
 
 
 # ---------------------------------------------------------------- checks
+
+
+def _check_sounds(config: Config, report: Report) -> None:
+    """Every sound a recipe names exists for every variant, and every sound file is usable."""
+    for name, recipe in config.recipes.items():
+        variant = recipe.for_each_variant
+        if variant is None:
+            continue
+        for sound in recipe.sound_names():
+            if not template.placeholders(sound):
+                continue
+            for value in config.variants[variant]:
+                picked = template.render(sound, {variant: value})
+                if picked not in config.sounds:
+                    report.add(
+                        "error",
+                        "sound",
+                        f"recipes.{name}, {variant}={value}: no sound {picked!r} in sounds "
+                        f"(from {sound!r})",
+                    )
+    for name, file in config.sounds.items():
+        try:
+            read_wav_info(config.resolve(file))
+        except SoundError as exc:
+            report.add("error", "sound", f"sounds.{name}: {exc}")
 
 
 def _check_voices(config: Config, langs: list[str], report: Report) -> None:
