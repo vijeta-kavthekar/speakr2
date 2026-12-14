@@ -37,7 +37,18 @@ from speakr2.lexicon import Lexicon, load_lexicon
 from speakr2.tables import Table, load_tables
 from speakr2.validate import Report, validate
 
-__all__ = ["FORMAT_VERSION", "Entry", "GenerateError", "Result", "generate"]
+__all__ = [
+    "FORMAT_VERSION",
+    "Entry",
+    "GenerateError",
+    "Planned",
+    "Result",
+    "generate",
+    "load_state",
+    "missing_text",
+    "plan_files",
+    "save_state",
+]
 
 #: Bump when Speakr2 changes how files are assembled, so every file is rebuilt once.
 FORMAT_VERSION = 1
@@ -255,7 +266,7 @@ def _assemble(ctx: _Context, plan: _Plan) -> Audio:
 # ---------------------------------------------------------------- state
 
 
-def _load_state(path: Path) -> dict[str, dict[str, Any]]:
+def load_state(path: Path) -> dict[str, dict[str, Any]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
@@ -264,7 +275,7 @@ def _load_state(path: Path) -> dict[str, dict[str, Any]]:
     return files if isinstance(files, dict) else {}
 
 
-def _save_state(path: Path, files: dict[str, dict[str, Any]]) -> None:
+def save_state(path: Path, files: dict[str, dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"speakr2": __version__, "format": FORMAT_VERSION, "files": dict(sorted(files.items()))}
     temp = path.with_name(path.name + ".part")
@@ -275,15 +286,22 @@ def _save_state(path: Path, files: dict[str, dict[str, Any]]) -> None:
 # ---------------------------------------------------------------- generate
 
 
-def generate(
+@dataclass
+class Planned:
+    """Every file in scope, with the recipe steps and fingerprint of each one that has text."""
+
+    ctx: _Context
+    report: Report
+    files: list[tuple[Entry, _Plan | None]]
+
+
+def plan_files(
     config: Config,
     langs: Iterable[str] | None = None,
     where: dict[str, str] | None = None,
     sample: int | None = None,
-    force: bool = False,
-    workers: int | None = None,
-) -> Result:
-    """Make every file whose fingerprint changed; return what happened to each file."""
+) -> Planned:
+    """Validate, then list the files a run covers. Used by both generate and upload."""
     wanted = list(langs) if langs is not None else list(config.languages)
     where = where or {}
     report = validate(config, wanted)
@@ -295,12 +313,7 @@ def generate(
         if not any(column in t.columns for t in tables.values()):
             raise GenerateError(f"--where: no table has a column {column!r}")
     ctx = _Context(config, wanted)
-    result = Result(warnings=len(report.of("warning")))
-    state_path = paths.state_file(config)
-    state = _load_state(state_path)
-    out_dir = paths.preview_dir(config) if sample else paths.files_dir(config)
-
-    todo: list[tuple[_Plan, Entry]] = []
+    files: list[tuple[Entry, _Plan | None]] = []
     per_lang: Counter[str] = Counter()
     for name, recipe in config.recipes.items():
         table = tables[recipe.table]
@@ -312,30 +325,53 @@ def generate(
             if sample and per_lang[row.lang] >= sample:
                 continue
             entry = _entry(config, table, job)
-            if _missing_text(config, row.lang, row, spoken_columns):
+            if missing_text(config, row.lang, row, spoken_columns):
                 entry.status = "missing-text"
-                result.entries.append(entry)
+                files.append((entry, None))
                 continue
             plan = _plan(config, ctx, job)
             entry.path = plan.path
             entry.fingerprint = plan.fingerprint
             per_lang[row.lang] += 1
-            previous = state.get(plan.path)
-            target = out_dir / plan.path
-            if sample:
-                entry.status = "preview"
-            elif force or not previous or not target.is_file():
-                entry.status = "new" if not previous else "changed"
-            elif previous.get("fingerprint") != plan.fingerprint:
-                entry.status = "changed"
-            else:
-                entry.status = "unchanged"
-                entry.size = int(previous.get("size", 0))
-                entry.duration = float(previous.get("duration", 0.0))
-                result.entries.append(entry)
-                continue
-            todo.append((plan, entry))
-            result.entries.append(entry)
+            files.append((entry, plan))
+    return Planned(ctx, report, files)
+
+
+def generate(
+    config: Config,
+    langs: Iterable[str] | None = None,
+    where: dict[str, str] | None = None,
+    sample: int | None = None,
+    force: bool = False,
+    workers: int | None = None,
+) -> Result:
+    """Make every file whose fingerprint changed; return what happened to each file."""
+    planned = plan_files(config, langs, where, sample)
+    ctx = planned.ctx
+    result = Result(warnings=len(planned.report.of("warning")))
+    state_path = paths.state_file(config)
+    state = load_state(state_path)
+    out_dir = paths.preview_dir(config) if sample else paths.files_dir(config)
+
+    todo: list[tuple[_Plan, Entry]] = []
+    for entry, plan in planned.files:
+        result.entries.append(entry)
+        if plan is None:
+            continue
+        previous = state.get(plan.path)
+        target = out_dir / plan.path
+        if sample:
+            entry.status = "preview"
+        elif force or not previous or not target.is_file():
+            entry.status = "new" if not previous else "changed"
+        elif previous.get("fingerprint") != plan.fingerprint:
+            entry.status = "changed"
+        else:
+            entry.status = "unchanged"
+            entry.size = int(previous.get("size", 0))
+            entry.duration = float(previous.get("duration", 0.0))
+            continue
+        todo.append((plan, entry))
 
     # Speak every needed line first, one at a time: espeak-ng is not thread-safe, and
     # the voice model already uses every CPU core for each line.
@@ -373,7 +409,9 @@ def generate(
     if not sample:
         for entry in result.entries:
             if entry.status in ("new", "changed", "unchanged"):
+                kept = {k: v for k, v in state.get(entry.path, {}).items() if k == "uploaded"}
                 state[entry.path] = {
+                    **kept,
                     "fingerprint": entry.fingerprint,
                     "size": entry.size,
                     "duration": entry.duration,
@@ -381,7 +419,7 @@ def generate(
                     "row_id": entry.row_id,
                     "lang": entry.lang,
                 }
-        _save_state(state_path, state)
+        save_state(state_path, state)
     return result
 
 
@@ -406,7 +444,7 @@ def _entry(config: Config, table: Table, job: Job) -> Entry:
     )
 
 
-def _missing_text(config: Config, lang: str, row: Any, columns: list[str]) -> bool:
+def missing_text(config: Config, lang: str, row: Any, columns: list[str]) -> bool:
     """Rows validate let through with empty text: none at all, or partly in an optional language."""
     empty = [c for c in columns if row.text(c) is None]
     if not empty:

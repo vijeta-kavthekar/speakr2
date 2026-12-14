@@ -4,7 +4,7 @@
 
 Turn rows of text in a spreadsheet into finished audio files in several languages, upload them to cloud storage, and get back a mapping of every file.
 
-> **Status: early development.** `inspect`, `validate`, `voices` and `generate` work; uploading and the manifest are being built step by step. See [SPEC.md](SPEC.md) for the full design.
+> **Status: early development.** `inspect`, `validate`, `voices`, `generate`, `upload` and `verify` work; the manifest and upload plan are being built. See [SPEC.md](SPEC.md) for the full design.
 
 ## What it does
 
@@ -28,7 +28,22 @@ speakr2 validate -c speakr2.yaml
 speakr2 voices -c speakr2.yaml --sample        # 5 sample lines per language, for a native speaker
 speakr2 generate -c speakr2.yaml --sample 5    # 5 files per language into out/<project>/preview
 speakr2 generate -c speakr2.yaml               # every file, into out/<project>/files
+speakr2 upload -c speakr2.yaml --lang hi       # dry run: what would be uploaded, replaced or kept
+speakr2 upload -c speakr2.yaml --lang hi --yes # upload it
+speakr2 verify -c speakr2.yaml --lang hi       # check every file answers at its public address
 ```
+
+### Storage keys
+
+`upload` needs three settings for your S3-compatible storage (Cloudflare R2 is the documented default). Set them as environment variables, or copy [.env.example](.env.example) to `.env` next to your config. Git ignores `.env`.
+
+```sh
+SPEAKR2_S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+SPEAKR2_S3_KEY_ID=...
+SPEAKR2_S3_SECRET=...
+```
+
+Keys are never read from a config, and Speakr2 removes them from every message it prints. Use a token that can only write to the project's bucket. Speakr2 never deletes from storage; files no row uses any more are listed as orphans for you to remove.
 
 The first run downloads the voice model (about 350 MB) once. Later runs only remake files whose text, voice, word list, sounds or audio settings changed.
 

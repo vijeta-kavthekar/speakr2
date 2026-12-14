@@ -8,22 +8,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 import speakr2.engines as engines
 from speakr2 import paths
-from speakr2.config import Config, load_config
+from speakr2.config import Config
 from speakr2.engines import EngineError
 from speakr2.engines.fake import FakeEngine
 from speakr2.generate import GenerateError, Result, generate
-from tests.conftest import write_tone
-from tests.tables_data import QUIZ_HEADER, complete_quiz_rows, write_quiz_xlsx
+from tests.conftest import Rows, write_tone
+from tests.tables_data import QUIZ_HEADER
 
 pytestmark = pytest.mark.skipif(
     not (os.environ.get("SPEAKR2_FFMPEG") or shutil.which("ffmpeg")), reason="ffmpeg not installed"
 )
-
-Rows = list[list[Any]]
 
 
 @pytest.fixture(autouse=True)
@@ -37,30 +34,6 @@ def fake_engine() -> FakeEngine:
     engine = engines.get_engine("fake")
     assert isinstance(engine, FakeEngine)
     return engine
-
-
-@pytest.fixture
-def quiz(quiz_dir: Path) -> Callable[..., Config]:
-    """The example quiz with the fake engine; call it again after changing cells or settings."""
-
-    def make(
-        change_rows: Callable[[Rows], None] | None = None,
-        change_config: Callable[[dict[str, Any]], None] | None = None,
-    ) -> Config:
-        rows = complete_quiz_rows()
-        if change_rows:
-            change_rows(rows)
-        write_quiz_xlsx(quiz_dir / "quiz.xlsx", rows)
-        path = quiz_dir / "quiz.yaml"
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        for spec in data["languages"].values():
-            spec["engine"] = "fake"
-        if change_config:
-            change_config(data)
-        path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), "utf-8")
-        return load_config(path)
-
-    return make
 
 
 def statuses(result: Result, lang: str | None = None) -> dict[str, int]:

@@ -6,6 +6,7 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from speakr2 import __version__
 from speakr2.audio import AudioError
@@ -13,6 +14,7 @@ from speakr2.cache import CacheError
 from speakr2.config import Config, ConfigError, load_config
 from speakr2.engines import EngineError
 from speakr2.readers import ReaderError
+from speakr2.storage import StorageError
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
@@ -160,6 +162,65 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return EXIT_OK if result.ok else EXIT_PROBLEMS
 
 
+def _storage(config: Config) -> Any:
+    from speakr2.storage.s3 import S3Storage, load_env_file
+    from speakr2.upload import storage_spec
+
+    load_env_file(config.base_dir, Path.cwd())
+    return S3Storage(storage_spec(config).bucket)
+
+
+def cmd_upload(args: argparse.Namespace) -> int:
+    from speakr2.generate import GenerateError
+    from speakr2.upload import upload
+
+    config = _load(args)
+    try:
+        result = upload(
+            config,
+            _storage(config),
+            args.langs,
+            args.where_filter,
+            changed=args.changed,
+            yes=args.yes,
+        )
+    except GenerateError as exc:
+        if exc.report is not None:
+            print(exc.report.format(), file=sys.stderr)
+        print(f"speakr2: nothing uploaded: {exc}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    spec = config.storage
+    assert spec is not None  # upload() refuses a config without storage
+    where = f"{spec.bucket}/{spec.prefix.strip('/')}".rstrip("/")
+    if result.dry_run:
+        print(f"Dry run for {config.project} to {where}: nothing was uploaded.")
+    else:
+        print(f"Uploaded {result.uploaded} file(s) of {config.project} to {where}.")
+    print(result.summary())
+    for item in result.of("failed"):
+        print(f"  failed: {item.key}: {item.error}", file=sys.stderr)
+    if result.dry_run and result.of("upload", "replace"):
+        print("Add --yes to upload.")
+    return EXIT_OK if result.ok else EXIT_PROBLEMS
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    from speakr2.generate import GenerateError
+    from speakr2.upload import storage_spec
+    from speakr2.verify import verify
+
+    config = _load(args)
+    base_url = storage_spec(config).public_base_url
+    try:
+        result = verify(config, args.langs, args.where_filter)
+    except GenerateError as exc:
+        print(f"speakr2: nothing verified: {exc}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    print(f"Checked {len(result.checks)} file(s) at {base_url}")
+    print(result.summary())
+    return EXIT_OK if result.ok else EXIT_PROBLEMS
+
+
 def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
     def run(args: argparse.Namespace) -> int:
         if getattr(args, "config", None):
@@ -233,14 +294,18 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("upload", help="upload audio to storage (dry run without --yes)")
     _add_config(p)
     _add_filters(p)
-    p.add_argument("--changed", action="store_true", help="only files changed in the last run")
+    p.add_argument(
+        "--changed",
+        action="store_true",
+        help="only files not yet uploaded by Speakr2 as they are now",
+    )
     p.add_argument("--yes", action="store_true", help="really upload; without it, only report")
-    p.set_defaults(func=_not_built("upload"))
+    p.set_defaults(func=cmd_upload)
 
     p = sub.add_parser("verify", help="check every file answers at its public URL")
     _add_config(p)
     _add_filters(p)
-    p.set_defaults(func=_not_built("verify"))
+    p.set_defaults(func=cmd_verify)
 
     p = sub.add_parser("run", help="validate, generate, upload and map in one go")
     _add_config(p)
@@ -264,7 +329,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return EXIT_PROBLEMS
-    except (ReaderError, EngineError, AudioError, CacheError) as exc:
+    except (ReaderError, EngineError, AudioError, CacheError, StorageError) as exc:
         print(f"speakr2: {exc}", file=sys.stderr)
         return EXIT_PROBLEMS
     except UsageError as exc:

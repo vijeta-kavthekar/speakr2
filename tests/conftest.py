@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 import yaml
 
+from speakr2.config import Config, load_config
 from tests.tables_data import complete_quiz_rows, write_quiz_xlsx
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -62,3 +63,30 @@ def write_config(tmp_path: Path) -> Callable[[dict[str, Any]], Path]:
         return path
 
     return write
+
+
+Rows = list[list[Any]]
+
+
+@pytest.fixture
+def quiz(quiz_dir: Path) -> Callable[..., Config]:
+    """The example quiz with the fake engine; call it again after changing cells or settings."""
+
+    def make(
+        change_rows: Callable[[Rows], None] | None = None,
+        change_config: Callable[[dict[str, Any]], None] | None = None,
+    ) -> Config:
+        rows = complete_quiz_rows()
+        if change_rows:
+            change_rows(rows)
+        write_quiz_xlsx(quiz_dir / "quiz.xlsx", rows)
+        path = quiz_dir / "quiz.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for spec in data["languages"].values():
+            spec["engine"] = "fake"
+        if change_config:
+            change_config(data)
+        path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), "utf-8")
+        return load_config(path)
+
+    return make
