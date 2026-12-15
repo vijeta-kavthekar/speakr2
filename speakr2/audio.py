@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -84,27 +86,105 @@ def silence(seconds: float, sample_rate: int) -> Audio:
     return Audio(np.zeros(round(seconds * sample_rate), dtype=np.float32), sample_rate)
 
 
-def encode(audio: Audio, path: Path, spec: AudioSpec) -> None:
-    """Level ``audio`` to ``spec.loudness`` and write it to ``path`` in ``spec.format``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    filters = f"aresample={spec.sample_rate}"
-    if audio.samples.size and float(np.max(np.abs(audio.samples))) > 1e-4:
-        # Silence has no loudness to level; levelling it would make invalid samples.
-        filters = f"loudnorm=I={spec.loudness}:TP=-1.5:LRA=11," + filters
+def _loudnorm(
+    spec: AudioSpec,
+    measured: dict[str, str] | None = None,
+    target: float | None = None,
+) -> str:
+    """The loudnorm filter, with the first pass's measurements when they are known.
+
+    A single pass both measures and levels, and lands about a decibel away from the target.
+    The second pass uses the first pass's numbers and a linear gain, so the output is
+    close to ``target`` (the configured loudness unless a correction is being applied).
+    """
+    loudness = spec.loudness if target is None else target
+    options = f"I={loudness}:TP=-1.5:LRA=11"
+    if measured:
+        options += (
+            f":measured_I={measured['input_i']}"
+            f":measured_TP={measured['input_tp']}"
+            f":measured_LRA={measured['input_lra']}"
+            f":measured_thresh={measured['input_thresh']}"
+            ":linear=true"
+        )
+    return f"loudnorm={options}"
+
+
+def _input_args(audio: Audio) -> list[str]:
+    channels = audio.samples.shape[1] if audio.samples.ndim == 2 else 1
+    return [
+        "-f",
+        "f32le",
+        "-ar",
+        str(audio.sample_rate),
+        "-ac",
+        str(channels),
+        "-i",
+        "pipe:0",
+    ]
+
+
+def _measure_loudness(data: bytes, audio: Audio, spec: AudioSpec) -> dict[str, str] | None:
+    """First pass: measure ``audio`` for loudnorm; None when it cannot be measured."""
+    command = [
+        find_ffmpeg(),
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        *_input_args(audio),
+        "-af",
+        _loudnorm(spec) + ":print_format=json",
+        "-f",
+        "null",
+        "-",
+    ]
+    result = subprocess.run(command, input=data, capture_output=True, check=False)
+    if result.returncode != 0:
+        return None
+    text = result.stderr.decode("utf-8", "replace")
+    start, end = text.rfind("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        values = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    keys = ("input_i", "input_tp", "input_lra", "input_thresh")
+    if not all(str(values.get(key, "")) not in ("", "-inf", "inf", "nan") for key in keys):
+        return None
+    return {key: str(values[key]) for key in keys}
+
+
+def _measure_file(path: Path) -> float | None:
+    """Integrated loudness of a finished file, as ffmpeg's ebur128 filter reports it."""
+    command = [
+        find_ffmpeg(),
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        str(path),
+        "-af",
+        "ebur128",
+        "-f",
+        "null",
+        "-",
+    ]
+    result = subprocess.run(command, capture_output=True, check=False)
+    if result.returncode != 0:
+        return None
+    text = result.stderr.decode("utf-8", "replace")
+    values = re.findall(r"I:\s+(-?\d+(?:\.\d+)?)\s+LUFS", text)
+    return float(values[-1]) if values else None
+
+
+def _write_audio(data: bytes, audio: Audio, path: Path, spec: AudioSpec, filters: str) -> None:
     command = [
         find_ffmpeg(),
         "-hide_banner",
         "-loglevel",
         "error",
         "-y",
-        "-f",
-        "f32le",
-        "-ar",
-        str(audio.sample_rate),
-        "-ac",
-        str(audio.samples.shape[1] if audio.samples.ndim == 2 else 1),
-        "-i",
-        "pipe:0",
+        *_input_args(audio),
         "-af",
         filters,
         "-ac",
@@ -116,8 +196,31 @@ def encode(audio: Audio, path: Path, spec: AudioSpec) -> None:
     if spec.format != "wav":
         command += ["-b:a", spec.bitrate]
     command += ["-map_metadata", "-1", str(path)]
-    data = np.ascontiguousarray(audio.samples, dtype="<f4").tobytes()
     result = subprocess.run(command, input=data, capture_output=True, check=False)
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", "replace").strip().splitlines()
         raise AudioError(f"ffmpeg could not write {path}: {message[-1] if message else 'error'}")
+
+
+def encode(audio: Audio, path: Path, spec: AudioSpec) -> None:
+    """Level ``audio`` to ``spec.loudness`` and write it to ``path`` in ``spec.format``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = np.ascontiguousarray(audio.samples, dtype="<f4").tobytes()
+    resample = f"aresample={spec.sample_rate}"
+    if not (audio.samples.size and float(np.max(np.abs(audio.samples))) > 1e-4):
+        # Silence has no loudness to level; levelling it would make invalid samples.
+        _write_audio(data, audio, path, spec, resample)
+        return
+
+    measured = _measure_loudness(data, audio, spec)
+    _write_audio(data, audio, path, spec, _loudnorm(spec, measured) + "," + resample)
+    # Encoding can shift the measured loudness a little (MP3 adds frames at the start and
+    # end, which moves ebur128's gating blocks). Measure the finished file and correct the
+    # target by the difference, so the file that ships measures the configured loudness.
+    finished = _measure_file(path)
+    if finished is None:
+        return
+    correction = spec.loudness - finished
+    if abs(correction) > 0.1:
+        filters = _loudnorm(spec, measured, target=spec.loudness + correction) + "," + resample
+        _write_audio(data, audio, path, spec, filters)

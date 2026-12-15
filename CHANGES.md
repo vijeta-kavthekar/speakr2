@@ -137,3 +137,19 @@ and `scope` record when the run happened and what it covered (`command`, `langua
 Each case has an example in `docs/manifest.md` and a test in `tests/test_manifest.py`:
 `new/stored`, `changed/pending`, `unchanged/stored`, `missing-text/not-checked`,
 `new/failed` with a note, and `orphan/stored`.
+# Loudness fix
+
+## Finished files land on the configured loudness
+
+- Finished MP3s measured about 0.6 LU quieter than `audio.loudness` (for example `-24.1` for a
+  target of `-23.5`). The offset was the same across recipes and did not depend on the voice.
+- Two things caused it. Levelling was done in a single `loudnorm` pass, which both measures and
+  adjusts and lands about a decibel from its target. Encoding to MP3 then moves ebur128's gating
+  blocks slightly (the encoder adds frames at the start and end), which shifts the measured
+  integrated loudness again.
+- `encode` now runs loudnorm twice: one pass measures the joined audio, and the second applies a
+  linear gain from those measurements. It then measures the finished file with `ebur128` and, if it
+  is more than 0.1 LU from the target, re-encodes once with the target corrected by the difference.
+  Silence still skips levelling.
+- New `tests/test_audio.py` generates the example quiz at `-16` and `-23.5` LUFS and checks that the
+  encoded MP3 measures within ±0.2 LU of its target.
