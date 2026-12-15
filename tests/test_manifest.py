@@ -6,64 +6,68 @@ from pathlib import Path
 
 from speakr2.config import load_config
 from speakr2.generate import Entry
-from speakr2.manifest import MANIFEST_FIELDS, STATUSES, build_rows, write_manifest, write_report
+from speakr2.manifest import (
+    GENERATE_STATUSES,
+    MANIFEST_FIELDS,
+    STORAGE_STATUSES,
+    build_rows,
+    make_scope,
+    write_manifest,
+    write_report,
+)
 from speakr2.plan import write_upload_plan
+
+
+def _entry(
+    path: str,
+    status: str,
+    *,
+    lang: str = "en",
+    row_id: str = "q-101",
+    variant: str | None = "think=3",
+    groups: dict[str, str] | None = None,
+    fingerprint: str = "fp1",
+    size: int = 1200,
+    duration: float = 1.5,
+    error: str = "",
+) -> Entry:
+    return Entry(
+        path,
+        "question",
+        "items",
+        row_id,
+        lang,
+        variant,
+        groups or {"Topic": "Animals", "Level": "1"},
+        status,
+        fingerprint,
+        size,
+        duration,
+        error=error,
+    )
 
 
 def _sample_rows():
     config = load_config(Path("tests/fixtures/quiz.yaml"))
     entries = [
-        Entry(
-            "audio/en/animals/l1/q-101-t3.mp3",
-            "question",
-            "items",
-            "q-101",
-            "en",
-            "think=3",
-            {"Topic": "Animals", "Level": "1"},
-            "new",
-            "fp1",
-            1200,
-            1.5,
-        ),
-        Entry(
+        _entry("audio/en/animals/l1/q-101-t3.mp3", "new"),
+        _entry(
             "audio/en/animals/l1/q-101-t5.mp3",
-            "question",
-            "items",
-            "q-101",
-            "en",
-            "think=5",
-            {"Topic": "Animals", "Level": "1"},
             "unchanged",
-            "fp2",
-            1300,
-            3.5,
+            variant="think=5",
+            fingerprint="fp2",
         ),
-        Entry(
-            "audio/hi/animals/l1/q-101-t3.mp3",
-            "question",
-            "items",
-            "q-101",
-            "hi",
-            "think=3",
-            {"Topic": "Animals", "Level": "1"},
-            "changed",
-            "fp3",
-            1400,
-            1.6,
-        ),
-        Entry(
+        _entry("audio/hi/animals/l1/q-101-t3.mp3", "changed", lang="hi", fingerprint="fp3"),
+        _entry(
             "audio/es/plants/l2/q-104-t8.mp3",
-            "question",
-            "items",
-            "q-104",
-            "es",
-            "think=8",
-            {"Topic": "Plants", "Level": "2"},
             "missing-text",
-            "",
-            0,
-            0.0,
+            lang="es",
+            row_id="q-104",
+            variant="think=8",
+            groups={"Topic": "Plants", "Level": "2"},
+            fingerprint="",
+            size=0,
+            duration=0.0,
         ),
     ]
     rows = build_rows(
@@ -75,9 +79,9 @@ def _sample_rows():
     return config, rows
 
 
-def test_manifest_contract_fields_and_statuses(tmp_path: Path) -> None:
+def test_manifest_contract_fields_and_statuses() -> None:
     _config, rows = _sample_rows()
-    # Public contract: fields and allowed statuses.
+    # Public contract: fields and allowed status values.
     assert MANIFEST_FIELDS == [
         "id",
         "lang",
@@ -88,38 +92,137 @@ def test_manifest_contract_fields_and_statuses(tmp_path: Path) -> None:
         "size",
         "duration",
         "fingerprint",
-        "status",
+        "generate_status",
+        "storage_status",
+        "storage_note",
         "groups",
     ]
-    assert STATUSES == [
-        "new",
-        "changed",
-        "unchanged",
-        "uploaded",
-        "failed",
-        "missing-text",
-        "orphan",
-    ]
-    assert {r.status for r in rows} <= set(STATUSES)
+    assert GENERATE_STATUSES == ["new", "changed", "unchanged", "missing-text", "orphan"]
+    assert STORAGE_STATUSES == ["stored", "pending", "failed", "not-checked"]
+    assert {r.generate_status for r in rows} <= set(GENERATE_STATUSES)
+    assert {r.storage_status for r in rows} <= set(STORAGE_STATUSES)
     assert {k for row in rows for k in row.as_dict()} == set(MANIFEST_FIELDS)
+
+
+def test_every_generate_and_storage_case(tmp_path: Path) -> None:
+    """One row per status case, so the docs examples stay honest."""
+    config = load_config(Path("tests/fixtures/quiz.yaml"))
+    entries = [
+        _entry("audio/en/a.mp3", "new", fingerprint="new"),
+        _entry("audio/en/b.mp3", "changed", fingerprint="changed"),
+        _entry("audio/en/c.mp3", "unchanged", fingerprint="unchanged"),
+        _entry("audio/en/d.mp3", "missing-text", fingerprint=""),
+        _entry("audio/en/e.mp3", "failed", fingerprint="failed", error="ffmpeg failed"),
+    ]
+    rows = build_rows(
+        config,
+        entries,
+        actions={
+            # A real upload run: upload, replace, unchanged, failed and not-generated.
+            "audio/en/a.mp3": "upload",
+            "audio/en/b.mp3": "replace",
+            "audio/en/c.mp3": "unchanged",
+            "audio/en/d.mp3": "failed",
+            "audio/en/e.mp3": "not-generated",
+        },
+        notes={"audio/en/d.mp3": "text disappeared", "audio/en/e.mp3": "generation failed"},
+        uploaded_paths={"audio/en/a.mp3", "audio/en/b.mp3"},
+        orphans=["audio/en/old.mp3"],
+    )
+    by_path = {row.path: row for row in rows}
+
+    assert by_path["audio/en/a.mp3"].generate_status == "new"
+    assert by_path["audio/en/a.mp3"].storage_status == "stored"
+    assert by_path["audio/en/b.mp3"].generate_status == "changed"
+    assert by_path["audio/en/b.mp3"].storage_status == "stored"
+    assert by_path["audio/en/c.mp3"].generate_status == "unchanged"
+    assert by_path["audio/en/c.mp3"].storage_status == "stored"
+    assert by_path["audio/en/d.mp3"].generate_status == "missing-text"
+    assert by_path["audio/en/d.mp3"].storage_status == "failed"
+    assert by_path["audio/en/d.mp3"].storage_note == "text disappeared"
+    assert by_path["audio/en/e.mp3"].storage_status == "failed"
+    assert by_path["audio/en/e.mp3"].storage_note == "generation failed"
+    assert by_path["audio/en/old.mp3"].generate_status == "orphan"
+    assert by_path["audio/en/old.mp3"].storage_status == "stored"
+
+
+def test_dry_run_upload_is_pending(tmp_path: Path) -> None:
+    config = load_config(Path("tests/fixtures/quiz.yaml"))
+    entries = [_entry("audio/en/a.mp3", "new")]
+    rows = build_rows(
+        config,
+        entries,
+        actions={"audio/en/a.mp3": "upload"},
+        uploaded_paths=set(),
+    )
+    assert rows[0].generate_status == "new"
+    assert rows[0].storage_status == "pending"
+
+
+def test_failed_generation_keeps_last_generate_status() -> None:
+    config = load_config(Path("tests/fixtures/quiz.yaml"))
+    entry = _entry("audio/en/a.mp3", "failed", fingerprint="fp1", error="ffmpeg failed")
+    rows = build_rows(
+        config,
+        [entry],
+        state={"audio/en/a.mp3": {"fingerprint": "fp1", "uploaded": "fp1"}},
+    )
+    assert rows[0].generate_status == "unchanged"
+    assert rows[0].storage_status == "failed"
+    assert rows[0].storage_note == "ffmpeg failed"
 
 
 def test_write_manifest_json_and_csv(tmp_path: Path) -> None:
     config, rows = _sample_rows()
-    json_path, csv_path = write_manifest(config, rows, out_dir=tmp_path)
+    scope = make_scope("generate", ["en", "hi", "es"], {}, filtered=False)
+    json_path, csv_path = write_manifest(
+        config, rows, out_dir=tmp_path, scope=scope, generated_at="2026-01-02T03:04:05Z"
+    )
     data = json.loads(json_path.read_text(encoding="utf-8"))
     assert data["project"] == "quiz-demo"
+    assert data["generated_at"] == "2026-01-02T03:04:05Z"
+    assert data["scope"] == {
+        "command": "generate",
+        "languages": ["en", "hi", "es"],
+        "where": {},
+        "filtered": False,
+    }
     assert list(data["files"][0].keys()) == MANIFEST_FIELDS
     assert (
         data["files"][0]["public_url"]
         == "https://audio.example.com/audio/en/animals/l1/q-101-t3.mp3"
     )
-    assert data["files"][-1]["status"] == "orphan"
+    assert data["files"][-1]["path"] == "audio/hi/animals/l1/q-101-t3.mp3"
+    by_path = {item["path"]: item for item in data["files"]}
+    assert by_path["audio/en/old/q-000-t3.mp3"]["generate_status"] == "orphan"
 
     with csv_path.open(encoding="utf-8", newline="") as f:
         read = list(csv.DictReader(f))
     assert list(read[0].keys()) == MANIFEST_FIELDS
     assert json.loads(read[0]["groups"]) == {"Level": "1", "Topic": "Animals"}
+
+
+def test_filtered_run_merges_with_previous_manifest(tmp_path: Path) -> None:
+    config, rows = _sample_rows()
+    write_manifest(config, rows, out_dir=tmp_path)
+
+    # A later --lang en run only sees English rows.
+    en_rows = [r for r in rows if r.lang == "en" and r.generate_status != "orphan"]
+    en_rows[0].size = 9999
+    scope = make_scope("generate", ["en"], {}, filtered=True)
+    json_path, _csv_path = write_manifest(
+        config, en_rows, out_dir=tmp_path, scope=scope, merge=True
+    )
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    by_path = {item["path"]: item for item in data["files"]}
+
+    # The filtered run's row is updated, everything else survives untouched.
+    assert by_path["audio/en/animals/l1/q-101-t3.mp3"]["size"] == 9999
+    assert "audio/hi/animals/l1/q-101-t3.mp3" in by_path
+    assert "audio/es/plants/l2/q-104-t8.mp3" in by_path
+    assert "audio/en/old/q-000-t3.mp3" in by_path
+    assert data["scope"]["filtered"] is True
+    assert data["scope"]["languages"] == ["en"]
 
 
 def test_write_report_and_upload_plan(tmp_path: Path) -> None:

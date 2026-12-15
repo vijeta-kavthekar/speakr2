@@ -99,7 +99,7 @@ def _block_rows(
 ) -> list[ManifestRow]:
     out = []
     for row in rows:
-        if row.status == "orphan" or not row.path:
+        if row.generate_status == "orphan" or not row.path:
             continue
         if lang and row.lang != lang:
             continue
@@ -125,12 +125,16 @@ def _make_block(
 ) -> Block:
     groups = list(config.groups)
     block_rows = (
-        [r for r in rows if r.status != "orphan"]
+        [r for r in rows if r.generate_status != "orphan"]
         if (all_files or changed)
         else _block_rows(rows, lang, where)
     )
     if changed:
-        block_rows = [r for r in block_rows if r.status in {"new", "changed", "failed"}]
+        block_rows = [
+            r
+            for r in block_rows
+            if r.generate_status in {"new", "changed"} or r.storage_status == "failed"
+        ]
     # scope label
     if changed:
         label = "changed files"
@@ -157,7 +161,7 @@ def _unique_values(
     where = where or {}
     seen: list[str] = []
     for row in rows:
-        if row.status == "orphan":
+        if row.generate_status == "orphan":
             continue
         if lang and row.lang != lang:
             continue
@@ -178,7 +182,7 @@ def build_blocks(
     config: Config, rows: list[ManifestRow], config_path: str = "speakr2.yaml"
 ) -> list[Block]:
     groups = list(config.groups)
-    langs = sorted({r.lang for r in rows if r.lang and r.status != "orphan"})
+    langs = sorted({r.lang for r in rows if r.lang and r.generate_status != "orphan"})
     blocks: list[Block] = []
     # per language / per group levels
     for lang in langs:
@@ -203,7 +207,7 @@ def build_blocks(
         # collect pairs (g0,g1)
         seen_pairs: set[tuple[str, str]] = set()
         for row in rows:
-            if row.status == "orphan":
+            if row.generate_status == "orphan":
                 continue
             pair = (str(row.groups.get(groups[0], "")), str(row.groups.get(groups[1], "")))
             if all(pair) and pair not in seen_pairs:
@@ -361,9 +365,9 @@ def write_upload_plan(
     lines.append("")
 
     for block in blocks:
-        file_rows = [r for r in block.rows if r.status != "orphan"]
+        file_rows = [r for r in block.rows if r.generate_status != "orphan"]
         size = sum(r.size for r in file_rows)
-        changed = [r for r in file_rows if r.status in {"new", "changed"}]
+        changed = [r for r in file_rows if r.generate_status in {"new", "changed"}]
         new_n = len(changed)
         size_mb = size / 1_000_000
         lines.append(

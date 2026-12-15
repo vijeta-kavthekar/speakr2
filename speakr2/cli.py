@@ -135,6 +135,14 @@ def cmd_voices(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _run_scope(args: argparse.Namespace, command: str) -> tuple[dict[str, Any], bool]:
+    """The manifest ``scope`` for this run, and whether the run was filtered."""
+    from speakr2.manifest import make_scope
+
+    filtered = args.lang is not None or bool(args.where_filter)
+    return make_scope(command, args.langs, args.where_filter, filtered=filtered), filtered
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     from speakr2 import paths
     from speakr2.generate import GenerateError, generate
@@ -161,7 +169,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
     rows = build_rows(config, result.entries)
     out = paths.project_dir(config)
     if not args.sample:
-        write_manifest(config, rows, out_dir=out)
+        scope, filtered = _run_scope(args, "generate")
+        write_manifest(config, rows, out_dir=out, scope=scope, merge=filtered)
         write_report(config, rows, title="generate report", out_dir=out)
         write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
         print(f"Manifest, report and upload plan written to {out}")
@@ -218,7 +227,8 @@ def cmd_upload(args: argparse.Namespace) -> int:
         actions=action_map,
     )
     out = paths.project_dir(config)
-    write_manifest(config, rows, out_dir=out)
+    scope, filtered = _run_scope(args, "upload")
+    write_manifest(config, rows, out_dir=out, scope=scope, merge=filtered)
     write_report(config, rows, title="upload report", out_dir=out)
     write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
     print(f"Manifest, report and upload plan written to {out}")
@@ -272,7 +282,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(gen.summary(args.langs))
     rows = build_rows(config, gen.entries)
     out = paths.project_dir(config)
-    write_manifest(config, rows, out_dir=out)
+    scope, filtered = _run_scope(args, "generate")
+    write_manifest(config, rows, out_dir=out, scope=scope, merge=filtered)
     write_report(config, rows, title="run report (after generate)", out_dir=out)
     write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
 
@@ -295,13 +306,20 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print(f"Uploaded {up.uploaded} file(s) of {config.project} to {where}.")
     print(up.summary())
+    action_map: dict[str, str] = {item.entry.path: item.action for item in up.items}
+    notes_map: dict[str, str] = {
+        item.entry.path: item.error for item in up.items if item.error
+    }
     rows = build_rows(
         config,
         [item.entry for item in up.items],
         uploaded_paths=up.uploaded_paths,
         orphans=up.orphans,
+        actions=action_map,
+        notes=notes_map,
     )
-    write_manifest(config, rows, out_dir=out)
+    scope, filtered = _run_scope(args, "run")
+    write_manifest(config, rows, out_dir=out, scope=scope, merge=filtered)
     notes = [
         (
             f"Generate: {gen.count('new')} new, {gen.count('changed')} changed, "

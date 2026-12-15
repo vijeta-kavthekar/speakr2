@@ -107,9 +107,33 @@ Requested by the first project using Speakr2. SPEC.md's config reference and exa
 
 ## Manifest, report and upload plan
 
-- speakr2 generate, speakr2 upload and speakr2 run now write out/<project>/manifest.json, manifest.csv, eport.md and upload-plan.md.
-- Manifest format is documented as a public contract in docs/manifest.md (fields and status values: 
-ew, changed, unchanged, uploaded, ailed, missing-text, orphan).
-- Upload plan includes one block per language/group scope with the matching Speakr2 command and hand-upload scripts (.ps1 and .sh) using wrangler r2 object put with the config's cache_control.
-- speakr2 run now performs validate + generate + upload (dry run unless --yes) and writes the mapping outputs.
-- Added tests for manifest/report/upload-plan contract and updated CLI tests for un.
+- `speakr2 generate`, `speakr2 upload` and `speakr2 run` write `out/<project>/manifest.json`,
+  `manifest.csv`, `report.md` and `upload-plan.md`.
+- The manifest format is a public contract, documented in `docs/manifest.md` and covered by tests.
+- The upload plan has one block per language/group scope with the matching Speakr2 command and
+  hand-upload scripts (`.ps1` and `.sh`) using `wrangler r2 object put` with the config's
+  `cache_control`.
+- `speakr2 run` performs validate + generate + upload (dry run unless `--yes`) and writes the
+  mapping outputs.
+
+## Manifest contract change: one status per question
+
+The first draft had a single `status` field mixing generation and storage. That made two different
+questions share one value, so a file could not say both "unchanged" and "failed to upload". The
+contract now answers each question separately:
+
+- `generate_status` is `new`, `changed`, `unchanged`, `missing-text` or `orphan`.
+- `storage_status` is `stored`, `pending`, `failed` or `not-checked`.
+- `storage_note` carries the reason for a failure and is empty otherwise.
+
+A generation failure is not a generate status: the file keeps its last known `generate_status`
+(or `new` if it was never made), and the failure appears as `storage_status: failed` with a note.
+
+Filtered runs (`--lang` or `--where`) now merge into the previous manifest instead of replacing it,
+so the manifest never shrinks because one language was regenerated. The top-level `generated_at`
+and `scope` record when the run happened and what it covered (`command`, `languages`, `where`,
+`filtered`).
+
+Each case has an example in `docs/manifest.md` and a test in `tests/test_manifest.py`:
+`new/stored`, `changed/pending`, `unchanged/stored`, `missing-text/not-checked`,
+`new/failed` with a note, and `orphan/stored`.
