@@ -1,0 +1,59 @@
+# The example quiz from the quick start. Every row and every sound is invented.
+# It shows languages, a variant (thinking time), sound effects, groups and storage.
+project: quiz-example
+
+source:
+  file: quiz.xlsx
+  layout: wide                         # wide | long | tabs
+  tables:
+    items:
+      tab: Questions
+      id: ID
+      skip_when: { Status: Needs change }
+
+languages:
+  en:
+    engine: kokoro
+    voice: bf_emma
+    speed: 0.92
+  hi:
+    engine: kokoro
+    voice: hf_alpha
+  es:
+    engine: kokoro
+    voice: ef_dora
+  # Adding French later is one block, no code change:
+  # fr: { engine: kokoro, voice: ff_siwis }
+
+audio: { format: mp3, bitrate: 40k, channels: 1, sample_rate: 24000, loudness: -16 }
+
+sounds:
+  ticks-3s: sounds/ticks-3s.wav         # one tick per second of thinking time
+  ticks-5s: sounds/ticks-5s.wav
+  ticks-8s: sounds/ticks-8s.wav
+  chime: sounds/chime.wav
+
+variants:
+  think: [3, 5, 8]                      # seconds of thinking time
+
+recipes:
+  question:
+    table: items
+    for_each_variant: think
+    steps:
+      - say: "{Question}"               # Question (hi) when making Hindi, and so on
+      - pause: 0.4
+      - sound: "ticks-{think}s"         # picked by the variant: ticks-3s, ticks-5s, ticks-8s
+      - sound: chime
+      - say: "{Answer}"
+      - pause: 0.3
+      - say: "{Fact}"
+    path: "audio/{lang}/{Topic|slug}/l{Level}/{ID}-t{think}.mp3"
+
+groups: [Topic, Level]                  # language is always the first group
+
+storage:
+  kind: s3                              # Cloudflare R2 uses the S3 interface
+  bucket: example-audio-bucket
+  public_base_url: https://audio.example.com
+  cache_control: "public, max-age=86400"  # optional; one day is the default

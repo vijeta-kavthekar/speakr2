@@ -1,0 +1,64 @@
+name: Bug report
+description: Something is wrong or a command fails.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Remove keys, private paths and private text before posting.
+        For a security problem, use the Security tab instead, not this form.
+  - type: input
+    id: version
+    attributes:
+      label: Speakr2 version
+      description: Output of `speakr2 --version`.
+      placeholder: speakr2 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python and operating system
+      placeholder: Python 3.12.4 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: ffmpeg
+    attributes:
+      label: ffmpeg version
+      description: Output of `ffmpeg -version` (first line is enough).
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with private paths changed.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output or traceback. Indent it as a code block if it is long.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Config (optional)
+      description: The YAML config with keys removed. Never paste storage keys or tokens.
+      render: yaml
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: For audio problems, include the target loudness and how you measured it.

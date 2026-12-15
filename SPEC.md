@@ -57,7 +57,7 @@ Kokoro is Apache 2.0 licensed. espeak-ng is GPL-3.0 licensed and is installed as
 - **Numbers.** Validate warns when digits appear; writing numbers as words in the table is the safe default.
 - **Native check before scale.** `speakr2 voices --sample` makes the same 5 lines in every configured language so a fluent speaker approves each voice before a full run.
 
-Sources: [Kokoro languages](https://docsearch.algolia.com/mcp/docs/repo/hexgrad/kokoro), [Kokoro voices](https://huggingface.co/spaces/DevBM/Kokoro-TTS/blob/dda1a58149059bc3b87fa0fa9a088069ea866397/app.py).
+Sources: [Kokoro model card](https://huggingface.co/hexgrad/Kokoro-82M), [Kokoro voices](https://github.com/thewh1teagle/kokoro-onnx).
 
 ## Inputs
 
@@ -348,37 +348,9 @@ Version 1 is done when every check below passes using only the repository's own 
 | Decision | Answer |
 | --- | --- |
 | Name | Speakr2 (repository and command `speakr2`) |
-| Owner | Vijeta's personal GitHub account, public repository |
+| Owner | Public repository under the project maintainer's GitHub account |
 | Launch languages | English, Hindi, Spanish. French next. Marathi out of scope for now |
-| Hindi voice check | Vijeta |
-| Spanish voice check | A fluent friend of Vijeta's |
+| Hindi voice check | A native Hindi speaker |
+| Spanish voice check | A fluent Spanish speaker |
 
-## Brief for Claude Code
-
-GitHub is already connected to Claude, so Claude Code can create the repository and push to it. Paste this as the first message in Claude Code, with this spec attached or pasted as `SPEC.md`:
-
-```text
-You are building Speakr2, an open-source tool described in SPEC.md. I am the product owner; SPEC.md holds the requirements.
-
-GitHub set-up:
-- Use my connected GitHub account. Create a PUBLIC repository named speakr2 under my personal account. If you cannot create repositories, stop and ask me to create it empty, then continue.
-- Add SPEC.md to the repository as the first commit, unchanged.
-- For every step below, work on its own branch, push it to GitHub and open a pull request with a short summary, what you tested, and anything I need to decide. Wait for my approval before merging, then start the next step from the updated main branch.
-- Never push secrets, model files or generated audio. Add a .gitignore for .env, model caches and out/ before anything else.
-
-This repository is public. Use only invented example data. Never mention any real app, company or client in code, docs, tests, commit messages or pull requests.
-
-Steps:
-1. Package skeleton, CLI, config loading with schema validation, Apache 2.0 licence, .gitignore, CI running tests and lint.
-2. Readers for xlsx, csv and json in wide, long and tab-per-language layouts, then `inspect` with language detection.
-3. `validate`, including script checks (Devanagari for Hindi, Latin for English and Spanish) and unknown-word detection.
-4. Engine interface, a fake engine for tests, then Kokoro via kokoro-onnx for English, Hindi and Spanish, with the model downloaded once and cached.
-5. Recipes, fingerprints, line cache and `generate`.
-6. S3-compatible upload (Cloudflare R2 documented), dry run by default, `--lang` and `--where` filters, then `verify`.
-7. Manifest (json, csv), report.md, upload-plan.md and per-block PowerShell and shell scripts.
-8. examples/quiz in English, Hindi and Spanish, README with quick start, docs, CONTRIBUTING, SECURITY, CHANGELOG, then tag release v0.1.0.
-
-Rules: Python 3.11, keys from environment variables only, never delete from storage. After step 4, put 5 sample MP3s per language in the pull request for my approval: I check Hindi, a friend checks Spanish. Ask me when the spec is unclear rather than guessing, and record any change to the spec in CHANGES.md.
-```
-
-Each private project that uses Speakr2 keeps its own config, word lists, sound files and manifest adapter in its own repository.
+Each project that uses Speakr2 keeps its own config, word lists, sound files and manifest adapter in its own repository.
