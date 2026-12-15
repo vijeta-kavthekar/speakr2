@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a setting, command or improvement.
+title: "Feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Speakr2 aims to stay small: a spreadsheet, a config, audio files and a manifest.
+        Requests that fit that shape are easiest to accept.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should Speakr2 do? A config snippet or command example helps.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Checks
+      options:
+        - label: This is not translation; Speakr2 speaks text supplied per language.
+        - label: I have read the limits in the README.

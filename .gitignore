@@ -19,6 +19,8 @@ preview/
 *.ogg
 *.m4a
 !examples/**/sounds/*.wav
+# Three short sample clips, under 100 KB in total.
+!docs/samples/*.mp3
 speakr2.draft.yaml
 
 # Python

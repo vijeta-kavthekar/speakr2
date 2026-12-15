@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Quick start and limits
+    url: https://github.com/vijeta-kavthekar/speakr2#readme
+    about: Install, the example quiz, and what Speakr2 does not do.
+  - name: Configuration reference
+    url: https://github.com/vijeta-kavthekar/speakr2/blob/main/docs/config.md
+    about: Every setting in the YAML config.
+  - name: Report a security problem
+    url: https://github.com/vijeta-kavthekar/speakr2/security/advisories/new
+    about: Please report vulnerabilities privately, not in an issue.

@@ -153,3 +153,23 @@ Each case has an example in `docs/manifest.md` and a test in `tests/test_manifes
   Silence still skips levelling.
 - New `tests/test_audio.py` generates the example quiz at `-16` and `-23.5` LUFS and checks that the
   encoded MP3 measures within ±0.2 LU of its target.
+
+# Step 8
+
+## Example quiz, launch docs and community files
+
+- `examples/quiz/` is an invented 12-question quiz: two topics, two levels, English, Hindi and
+  Spanish, with thinking-time ticks and a chime. `make_example.py` regenerates `quiz.xlsx` and the
+  WAV sounds from code; both are committed so a fresh clone can run the quick start.
+- `README.md` is rewritten around a five-minute quick start using the example quiz, per-language
+  sample clips, how it works in five steps, limits and licences.
+- New docs: `docs/config.md` (every setting), `docs/languages.md` (French worked example),
+  `docs/engines.md` (the engine interface) and `docs/r2.md` (Cloudflare R2 setup).
+- New `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, issue forms and a pull request template.
+- Three short clips in `docs/samples/` (about 42 KB in total) are the only audio committed besides
+  the example sounds.
+- `SPEC.md` cleanup: removed the internal build brief, research links to third-party apps, and
+  personal names in the decisions table. Product requirements are unchanged.
+- History scan: no keys, tokens, private keys or real client data found. Findings kept rather than
+  rewritten (on request): six old commit messages carry an AI-tool co-author trailer, and seven old
+  commits use a personal email as author. New commits use the GitHub noreply address.
