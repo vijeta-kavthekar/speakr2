@@ -244,6 +244,10 @@ def test_write_report_and_upload_plan(tmp_path: Path) -> None:
     assert "speakr2 upload -c quiz.yaml --yes" in plan_text
     assert "upload\\en\\animals\\l1.ps1" in plan_text
     assert "out/quiz-demo/upload/en/animals/l1.sh" in plan_text
+    assert (
+        "All commands and paths in this plan are relative to the project folder "
+        "(the folder that contains the config)."
+    ) in plan_text
 
     # per-block scripts exist in both forms
     ps1 = tmp_path / "upload/en/animals/l1.ps1"

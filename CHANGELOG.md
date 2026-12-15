@@ -4,7 +4,7 @@ Notable changes to Speakr2. The format follows [Keep a Changelog](https://keepac
 and versions follow [Semantic Versioning](https://semver.org/). The manifest format is a public
 contract; changes to it are called out here.
 
-## v0.1.0
+## v0.1.1
 
 ### Added
 
@@ -26,6 +26,8 @@ contract; changes to it are called out here.
 
 ### Changed
 
+- `speakr2 verify` now updates the manifest: files it checks get `storage_status` `stored` when the public URL answers and the file matches, or `failed` with a `storage_note` otherwise. Matching uses the response ETag when it is a plain MD5, otherwise the reported size.
+- `upload-plan.md` states that all commands and paths are relative to the project folder (the folder that contains the config).
 - Finished audio now lands on `audio.loudness`. Levelling measures the joined audio, applies a
   linear second pass, then measures the encoded file and corrects once, so MP3 frame padding
   no longer leaves files about 0.6 LU quiet. The default target remains -16 LUFS.

@@ -15,7 +15,7 @@ public contract.
 
 ```json
 {
-  "speakr2": "0.1.0",
+  "speakr2": "0.1.1",
   "project": "quiz-demo",
   "generated_at": "2026-01-02T03:04:05Z",
   "scope": {
@@ -110,6 +110,11 @@ Generation failures are **not** a generate status: the file keeps its last known
 
 `storage_note` holds the reason for a failure (for example `ffmpeg failed`, `generation failed`, or
 the upload error) and is empty in every other case.
+
+`speakr2 verify` updates the manifest for the files it checks: it sets `storage_status` to
+`stored` when the file answers at its public URL and matches the local file, and to `failed` with
+a `storage_note` otherwise. Matching uses the response ETag when it is a plain MD5, otherwise the
+reported size. Files outside the verify scope keep their previous status.
 
 ## Examples
 

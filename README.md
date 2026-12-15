@@ -128,6 +128,7 @@ After generating, `examples/quiz/out/quiz-example/` holds:
   generate and storage status, groups and public URL (format: [docs/manifest.md](docs/manifest.md)).
 - `report.md` — totals per language, files by group, and what changed.
 - `upload-plan.md` — upload commands and hand-upload scripts for every language, topic and level.
+  All commands and paths are relative to the project folder (the folder containing the config).
 
 Uploading is a dry run until you add `--yes`, and needs storage keys: see
 [docs/r2.md](docs/r2.md) for Cloudflare R2 setup.
@@ -145,7 +146,8 @@ Uploading is a dry run until you add `--yes`, and needs storage keys: see
    files; unused stored files are listed as orphans for you to remove.
 5. **Map** — every run writes the manifest, report and upload plan above. `speakr2 run` does
    validate, generate and upload (dry run unless `--yes`) in one command, and
-   `speakr2 verify` checks that uploaded files answer at their public URLs.
+   `speakr2 verify` checks that uploaded files answer at their public URLs. It also updates
+   the manifest's storage status for the files it checks.
 
 ## Limits
 
