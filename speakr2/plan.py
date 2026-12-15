@@ -354,6 +354,10 @@ def write_upload_plan(
     plan_path = out / "upload-plan.md"
     lines: list[str] = [f"# {config.project} upload plan", ""]
     lines.append(
+        "All commands and paths in this plan are relative to the project folder (the folder that "
+        "contains the config)."
+    )
+    lines.append(
         "Upload by language and group. Each block has a Speakr2 command and a hand-upload script "
         "(PowerShell for Windows, shell for Mac/Linux)."
     )

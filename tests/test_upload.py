@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import http.server
+import json
 import os
 import re
 import shutil
@@ -9,6 +11,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import boto3
@@ -19,10 +22,11 @@ import speakr2.engines as engines
 from speakr2 import paths
 from speakr2.config import Config
 from speakr2.generate import generate, load_state
+from speakr2.manifest import build_rows, write_manifest
 from speakr2.storage import Storage, StorageError, Stored
 from speakr2.storage.s3 import S3Storage, load_env_file, redact
 from speakr2.upload import UploadResult, upload
-from speakr2.verify import verify
+from speakr2.verify import check_one, verify
 from tests.conftest import Rows
 from tests.tables_data import QUIZ_HEADER
 
@@ -360,11 +364,22 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def test_verify(quiz: Callable[..., Config], public_site: tuple[str, Path]) -> None:
     url, root = public_site
     config = quiz(change_config=lambda d: d["storage"].update(public_base_url=url))
-    generate(config, ["hi"])
+    gen = generate(config, ["hi"])
+    rows = build_rows(config, gen.entries)
+    write_manifest(config, rows)
     shutil.copytree(paths.files_dir(config), root, dirs_exist_ok=True)
     result = verify(config, ["hi"])
     assert result.ok
     assert len(result.checks) == 12
+
+    manifest_path = paths.project_dir(config) / "manifest.json"
+    assert manifest_path.is_file()
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_path = {item["path"]: item for item in data["files"]}
+    for path, item in by_path.items():
+        if item["lang"] == "hi":
+            assert item["storage_status"] == "stored", path
+            assert item["storage_note"] == "", path
 
     (root / "audio/hi/animals/l1/q-101-t3.mp3").unlink()
     (root / "audio/hi/animals/l1/q-101-t5.mp3").write_bytes(b"short")
@@ -378,6 +393,15 @@ def test_verify(quiz: Callable[..., Config], public_site: tuple[str, Path]) -> N
     assert result.skipped == 6
     assert "hi: 4 of 6 answer correctly" in result.summary()
 
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_path = {item["path"]: item for item in data["files"]}
+    assert by_path["audio/hi/animals/l1/q-101-t3.mp3"]["storage_status"] == "failed"
+    assert by_path["audio/hi/animals/l1/q-101-t3.mp3"]["storage_note"] == "answered 404"
+    assert by_path["audio/hi/animals/l1/q-101-t5.mp3"]["storage_status"] == "failed"
+    assert by_path["audio/hi/animals/l1/q-101-t5.mp3"]["storage_note"].startswith(
+        "size is 5 bytes, not "
+    )
+
 
 def test_verify_unreachable(quiz: Callable[..., Config]) -> None:
     config = quiz(change_config=lambda d: d["storage"].update(public_base_url="http://127.0.0.1:9"))
@@ -385,3 +409,25 @@ def test_verify_unreachable(quiz: Callable[..., Config]) -> None:
     result = verify(config, ["es"], {"Topic": "Plants"})
     assert not result.ok
     assert all(c.problem.startswith("no answer") for c in result.checks)
+
+
+def test_check_one_matches_plain_md5_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "a.mp3"
+    path.write_bytes(b"hello")
+    etag = hashlib.md5(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        "speakr2.verify._head",
+        lambda url, timeout: (200, {"content-type": "audio/mpeg", "etag": etag}),
+    )
+    entry = SimpleNamespace(path="audio/en/a.mp3")
+    check = check_one(entry, "http://example", size=path.stat().st_size, local=path)
+    assert check.ok
+
+    wrong = "0" * 32
+    monkeypatch.setattr(
+        "speakr2.verify._head",
+        lambda url, timeout: (200, {"content-type": "audio/mpeg", "etag": wrong}),
+    )
+    check = check_one(entry, "http://example", size=path.stat().st_size, local=path)
+    assert not check.ok
+    assert check.problem == "etag does not match the local file"
