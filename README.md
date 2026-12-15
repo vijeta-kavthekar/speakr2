@@ -4,6 +4,9 @@
 
 **Turn rows of a spreadsheet into finished multilingual audio files, upload them to cloud storage, and get a manifest of every file.**
 
+**Good for:** audio for learning apps and quizzes, language-learning drills, spoken prompts for
+apps and phone menus, and accessible versions of written content.
+
 Speakr2 reads a spreadsheet (`.xlsx`, `.csv` or `.json`), speaks each row in every language you
 configure, puts the files through recipes (pauses, sound effects, repeated clips), uploads only what
 changed to S3-compatible storage, and writes a report and a machine-readable manifest.
@@ -21,7 +24,7 @@ Short clips from the example quiz, one per language:
 These are three short clips (about 42 KB in total) from the generated example quiz, with the
 thinking-time sound effects trimmed off.
 
-## Quick start (about 5 minutes to your first clips)
+## Quick start (about 5 minutes, plus a one-time model download of about 350 MB)
 
 You need:
 
@@ -95,8 +98,8 @@ speakr2 generate -c examples/quiz/quiz.yaml --sample 1
 ```
 
 The first run downloads the Kokoro model files (about 350 MB) once into a cache folder outside the
-repository. Then it speaks one question in each language into
-`examples/quiz/out/quiz-example/preview/`.
+repository. After that, generating works fully offline. Then it speaks one question in each language
+into `examples/quiz/out/quiz-example/preview/`.
 
 On Windows use `speakr2` the same way in PowerShell or Command Prompt after activating the venv.
 

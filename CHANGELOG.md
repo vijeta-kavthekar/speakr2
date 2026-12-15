@@ -4,7 +4,7 @@ Notable changes to Speakr2. The format follows [Keep a Changelog](https://keepac
 and versions follow [Semantic Versioning](https://semver.org/). The manifest format is a public
 contract; changes to it are called out here.
 
-## Unreleased
+## v0.1.0
 
 ### Added
 
@@ -34,3 +34,7 @@ contract; changes to it are called out here.
 
 - Manifest writes merge filtered runs into the previous manifest instead of dropping files that
   were outside the run's scope.
+- Known issue: on real Kokoro voice files, loudness can land within ±0.3 LU of the target; 4 of
+  the 108 example files measured -16.3 LUFS against a -16 LUFS target. The synthetic
+  two-target tests still assert ±0.2 LU and pass. See
+  [#11](https://github.com/vijeta-kavthekar/speakr2/issues/11).
