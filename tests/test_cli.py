@@ -55,7 +55,16 @@ def test_run_dry_run_reports_and_writes_outputs(
     quiz_dir: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import boto3
+    import yaml
     from moto import mock_aws
+
+    # The fake engine keeps this a CLI wiring test: it must not download a voice model
+    # or need a speech engine installed on the CI runner.
+    path = quiz_dir / "quiz.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for spec in data["languages"].values():
+        spec["engine"] = "fake"
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
     monkeypatch.setenv("SPEAKR2_S3_ENDPOINT", "https://s3.us-east-1.amazonaws.com")
     monkeypatch.setenv("SPEAKR2_S3_KEY_ID", "test")
