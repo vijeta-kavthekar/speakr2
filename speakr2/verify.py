@@ -77,8 +77,20 @@ def _local_md5(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _etag_md5(value: str) -> str:
+    """Return a plain MD5 token from an HTTP ETag, or ``""`` if it is not one."""
+    value = value.strip()
+    if value.upper().startswith("W/"):
+        value = value[2:].strip()
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        value = value[1:-1]
+    if len(value) == 32 and all(char in "0123456789abcdef" for char in value.lower()):
+        return value.lower()
+    return ""
+
+
 def _is_md5(value: str) -> bool:
-    return len(value) == 32 and all(char in "0123456789abcdef" for char in value.lower())
+    return bool(_etag_md5(value))
 
 
 def check_one(
@@ -103,9 +115,10 @@ def check_one(
     if size is not None and length is not None and int(length) != size:
         return Check(entry, url, False, f"size is {length} bytes, not {size}: re-upload it")
     etag = headers.get("etag")
-    if etag and _is_md5(etag) and local is not None and local.is_file():
+    etag_md5 = _etag_md5(etag or "")
+    if etag_md5 and local is not None and local.is_file():
         expected_md5 = _local_md5(local)
-        if etag.lower() != expected_md5:
+        if etag_md5 != expected_md5:
             return Check(entry, url, False, "etag does not match the local file")
     return Check(entry, url, True)
 

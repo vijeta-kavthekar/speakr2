@@ -417,9 +417,22 @@ def test_check_one_matches_plain_md5_etag(tmp_path: Path, monkeypatch: pytest.Mo
     etag = hashlib.md5(path.read_bytes()).hexdigest()
     monkeypatch.setattr(
         "speakr2.verify._head",
-        lambda url, timeout: (200, {"content-type": "audio/mpeg", "etag": etag}),
+        lambda url, timeout: (
+            200,
+            {"content-type": "audio/mpeg", "etag": f'"{etag}"'},
+        ),
     )
     entry = SimpleNamespace(path="audio/en/a.mp3")
+    check = check_one(entry, "http://example", size=path.stat().st_size, local=path)
+    assert check.ok
+
+    monkeypatch.setattr(
+        "speakr2.verify._head",
+        lambda url, timeout: (
+            200,
+            {"content-type": "audio/mpeg", "etag": f'W/"{etag}"'},
+        ),
+    )
     check = check_one(entry, "http://example", size=path.stat().st_size, local=path)
     assert check.ok
 

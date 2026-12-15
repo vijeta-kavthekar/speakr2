@@ -4,6 +4,14 @@ Notable changes to Speakr2. The format follows [Keep a Changelog](https://keepac
 and versions follow [Semantic Versioning](https://semver.org/). The manifest format is a public
 contract; changes to it are called out here.
 
+## v0.1.2
+
+### Fixed
+
+- `speakr2 verify` now strips HTTP ETag quotes and weak `W/` prefixes before comparing a plain MD5, including real Cloudflare R2 double-quoted ETags. This catches re-uploaded files that have the same size.
+- Upload-plan hand-upload scripts locate files relative to the script's own location and can be run from any current directory. Plan commands and `-c` paths are normalized to work from the stated project folder.
+- Shell and PowerShell hand-upload scripts stop at the first failed upload, report the failed file, and return a non-zero exit status.
+
 ## v0.1.1
 
 ### Added

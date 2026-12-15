@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from speakr2.config import load_config
 from speakr2.generate import Entry
@@ -263,3 +268,44 @@ def test_write_report_and_upload_plan(tmp_path: Path) -> None:
     assert "public, max-age=86400" in ps1_text
     assert "wrangler r2 object put" in sh_text
     assert "my-audio-bucket/audio/en/animals/l1/q-101-t3.mp3" in sh_text
+    assert "SCRIPT_DIR=$(CDPATH=" in sh_text
+    assert "Upload failed:" in sh_text
+    assert "exit 1" in sh_text
+    assert "$SCRIPT_DIR = Split-Path -Parent $MyInvocation.MyCommand.Path" in ps1_text
+    assert "Upload failed:" in ps1_text
+    assert "$LASTEXITCODE -ne 0" in ps1_text
+    assert "exit $LASTEXITCODE" in ps1_text
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="POSIX sh is not installed")
+def test_hand_upload_shell_uses_script_location_and_stops_on_failure(tmp_path: Path) -> None:
+    config, rows = _sample_rows()
+    plan = write_upload_plan(config, rows, config_path="quiz.yaml", out_dir=tmp_path)
+    assert plan.is_file()
+
+    sh = tmp_path / "upload/en/animals/l1.sh"
+    for row in ("q-101-t3.mp3", "q-101-t5.mp3"):
+        local = tmp_path / "files/audio/en/animals/l1" / row
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(b"audio")
+
+    bin_dir = tmp_path.parent / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    wrangler = bin_dir / "wrangler"
+    wrangler.write_text("#!/usr/bin/env sh\nexit 7\n", encoding="utf-8")
+    wrangler.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    result = subprocess.run(
+        ["sh", str(sh)],
+        cwd=tmp_path.parent,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "Upload failed:" in result.stderr
+    assert "q-101-t3.mp3" in result.stderr

@@ -15,7 +15,7 @@ public contract.
 
 ```json
 {
-  "speakr2": "0.1.1",
+  "speakr2": "0.1.2",
   "project": "quiz-demo",
   "generated_at": "2026-01-02T03:04:05Z",
   "scope": {
