@@ -197,7 +197,7 @@ Template placeholders in `say`, `sound`, `repeat.times` and `path`:
 | Placeholder | Value |
 | --- | --- |
 | `{Column}` | The cell in that column. For `Question` in wide layout, the language column. |
-| `{Column|slug}` | The cell, lower-cased with spaces and punctuation turned into `-`, for paths. |
+| `{Column|slug}` | The cell, lower-cased with spaces and punctuation turned into `-`, for paths. `lower` and `upper` change case without slugging. |
 | `{lang}` | The language code. |
 | `{ID}` | Any column, as written. |
 | `{think}` | The current value of the recipe's variant. |
@@ -209,7 +209,8 @@ badly.
 ## `groups`
 
 `groups: [Topic, Level]` groups files in the report and upload plan, and in the manifest's
-`groups` object. Language is always the first group. A group value is slugged in paths.
+`groups` object. Language is always the first group. Group values are slugged in the upload plan's
+script names; the audio file paths still come from each recipe's `path`.
 
 ## `storage`
 

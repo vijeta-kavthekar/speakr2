@@ -55,6 +55,9 @@ Activate the virtual environment and install:
 pip install -e .
 ```
 
+If PowerShell refuses to run the activation script, allow it for this window only with
+`Set-ExecutionPolicy -Scope Process Bypass`, then activate again.
+
 **macOS / Linux:**
 
 ```sh
@@ -91,7 +94,7 @@ You should see `Checked quiz-example: en, hi, es` and `0 error(s), 0 warning(s):
 speakr2 generate -c examples/quiz/quiz.yaml --sample 1
 ```
 
-The first run downloads the Kokoro voice model (about 350 MB) once into a cache folder outside the
+The first run downloads the Kokoro model files (about 350 MB) once into a cache folder outside the
 repository. Then it speaks one question in each language into
 `examples/quiz/out/quiz-example/preview/`.
 
@@ -119,7 +122,7 @@ Hindi files are remade.
 After generating, `examples/quiz/out/quiz-example/` holds:
 
 - `manifest.json` and `manifest.csv` — every file with its id, language, path, size, duration,
-  status and public URL (format: [docs/manifest.md](docs/manifest.md)).
+  generate and storage status, groups and public URL (format: [docs/manifest.md](docs/manifest.md)).
 - `report.md` — totals per language, files by group, and what changed.
 - `upload-plan.md` — upload commands and hand-upload scripts for every language, topic and level.
 
