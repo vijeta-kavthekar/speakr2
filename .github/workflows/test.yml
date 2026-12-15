@@ -34,6 +34,9 @@ jobs:
             timeout 300 sh -c 'sudo apt-get update && sudo apt-get install -y ffmpeg' && exit 0
           done
           exit 1
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
       - name: Install
         run: python -m pip install -e ".[dev]"
       - name: Lint

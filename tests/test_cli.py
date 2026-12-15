@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +10,10 @@ import pytest
 
 from speakr2 import __version__
 from speakr2.cli import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, main
+
+needs_ffmpeg = pytest.mark.skipif(
+    not (os.environ.get("SPEAKR2_FFMPEG") or shutil.which("ffmpeg")), reason="ffmpeg not installed"
+)
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -51,6 +57,7 @@ def test_validate_missing_file(quiz_dir: Path, capsys: pytest.CaptureFixture[str
     assert "source.file: file not found" in capsys.readouterr().out
 
 
+@needs_ffmpeg
 def test_run_dry_run_reports_and_writes_outputs(
     quiz_dir: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
