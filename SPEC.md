@@ -213,7 +213,7 @@ Every run writes a mapping in three forms, in `out/<project>/`:
 
 | File | For | Contents |
 | --- | --- | --- |
-| `manifest.json` | Apps and scripts | Every file: row id, language, recipe, variant, path, public URL, size, duration, fingerprint, status |
+| `manifest.json` | Apps and scripts | Every file: row id, language, recipe, variant, path, public URL, size, duration, fingerprint, generate status, storage status, storage note, groups |
 | `manifest.csv` | Pasting back into a spreadsheet | Same, one row per file |
 | `report.md` | People | Totals per language, a tree of files by group, and what changed this run |
 

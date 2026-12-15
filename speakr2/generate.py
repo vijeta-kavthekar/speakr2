@@ -435,6 +435,7 @@ def generate(
                     "recipe": entry.recipe,
                     "row_id": entry.row_id,
                     "lang": entry.lang,
+                    "status": entry.status,
                 }
         save_state(state_path, state)
     return result

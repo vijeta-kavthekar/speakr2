@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -7,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from speakr2 import __version__
-from speakr2.cli import EXIT_NOT_BUILT, EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, main
+from speakr2.cli import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, main
+
+needs_ffmpeg = pytest.mark.skipif(
+    not (os.environ.get("SPEAKR2_FFMPEG") or shutil.which("ffmpeg")), reason="ffmpeg not installed"
+)
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -51,18 +57,40 @@ def test_validate_missing_file(quiz_dir: Path, capsys: pytest.CaptureFixture[str
     assert "source.file: file not found" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["run", "--yes"],
-    ],
-)
-def test_unbuilt_commands_say_so(
-    quiz_dir: Path, capsys: pytest.CaptureFixture[str], args: list[str]
+@needs_ffmpeg
+def test_run_dry_run_reports_and_writes_outputs(
+    quiz_dir: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    code = main([*args, "-c", str(quiz_dir / "quiz.yaml")])
-    assert code == EXIT_NOT_BUILT
-    assert "not built yet" in capsys.readouterr().err
+    import boto3
+    import yaml
+    from moto import mock_aws
+
+    # The fake engine keeps this a CLI wiring test: it must not download a voice model
+    # or need a speech engine installed on the CI runner.
+    path = quiz_dir / "quiz.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for spec in data["languages"].values():
+        spec["engine"] = "fake"
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+    monkeypatch.setenv("SPEAKR2_S3_ENDPOINT", "https://s3.us-east-1.amazonaws.com")
+    monkeypatch.setenv("SPEAKR2_S3_KEY_ID", "test")
+    monkeypatch.setenv("SPEAKR2_S3_SECRET", "test")
+    with mock_aws():
+        boto3.client(
+            "s3",
+            region_name="us-east-1",
+            aws_access_key_id="test",
+            aws_secret_access_key="test",
+        ).create_bucket(Bucket="my-audio-bucket")
+        code = main(["run", "-c", str(quiz_dir / "quiz.yaml")])
+    assert code == EXIT_OK
+    out = capsys.readouterr().out
+    assert "Generated quiz-demo" in out
+    assert "Dry run for quiz-demo" in out
+    assert (quiz_dir / "out/quiz-demo/manifest.json").is_file()
+    assert (quiz_dir / "out/quiz-demo/report.md").is_file()
+    assert (quiz_dir / "out/quiz-demo/upload-plan.md").is_file()
 
 
 def test_upload_needs_storage(quiz_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
