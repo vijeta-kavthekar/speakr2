@@ -54,6 +54,7 @@ class UploadResult:
     orphans: list[str] = field(default_factory=list)
     dry_run: bool = True
     uploaded: int = 0
+    uploaded_paths: set[str] = field(default_factory=set)
 
     def of(self, *actions: Action) -> list[Item]:
         return [i for i in self.items if i.action in actions]
@@ -219,5 +220,6 @@ def upload(
             if item.action != "failed":
                 state[item.entry.path]["uploaded"] = item.entry.fingerprint
                 result.uploaded += 1
+                result.uploaded_paths.add(item.entry.path)
     save_state(state_path, state)
     return result

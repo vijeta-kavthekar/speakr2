@@ -138,6 +138,8 @@ def cmd_voices(args: argparse.Namespace) -> int:
 def cmd_generate(args: argparse.Namespace) -> int:
     from speakr2 import paths
     from speakr2.generate import GenerateError, generate
+    from speakr2.manifest import build_rows, write_manifest, write_report
+    from speakr2.plan import write_upload_plan
 
     config = _load(args)
     if args.sample is not None and args.sample < 1:
@@ -156,6 +158,13 @@ def cmd_generate(args: argparse.Namespace) -> int:
     print(result.summary(args.langs))
     if result.warnings:
         print(f"{result.warnings} validation warning(s); run speakr2 validate to see them.")
+    rows = build_rows(config, result.entries)
+    out = paths.project_dir(config)
+    if not args.sample:
+        write_manifest(config, rows, out_dir=out)
+        write_report(config, rows, title="generate report", out_dir=out)
+        write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
+        print(f"Manifest, report and upload plan written to {out}")
     for entry in result.entries:
         if entry.status == "failed":
             print(f"  failed: {entry.path} ({entry.location}): {entry.error}", file=sys.stderr)
@@ -171,7 +180,10 @@ def _storage(config: Config) -> Any:
 
 
 def cmd_upload(args: argparse.Namespace) -> int:
+    from speakr2 import paths
     from speakr2.generate import GenerateError
+    from speakr2.manifest import build_rows, write_manifest, write_report
+    from speakr2.plan import write_upload_plan
     from speakr2.upload import upload
 
     config = _load(args)
@@ -197,6 +209,19 @@ def cmd_upload(args: argparse.Namespace) -> int:
     else:
         print(f"Uploaded {result.uploaded} file(s) of {config.project} to {where}.")
     print(result.summary())
+    action_map: dict[str, str] = {item.entry.path: item.action for item in result.items}
+    rows = build_rows(
+        config,
+        [item.entry for item in result.items],
+        uploaded_paths=result.uploaded_paths,
+        orphans=result.orphans,
+        actions=action_map,
+    )
+    out = paths.project_dir(config)
+    write_manifest(config, rows, out_dir=out)
+    write_report(config, rows, title="upload report", out_dir=out)
+    write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
+    print(f"Manifest, report and upload plan written to {out}")
     for item in result.of("failed"):
         print(f"  failed: {item.key}: {item.error}", file=sys.stderr)
     if result.dry_run and result.of("upload", "replace"):
@@ -218,7 +243,82 @@ def cmd_verify(args: argparse.Namespace) -> int:
         return EXIT_PROBLEMS
     print(f"Checked {len(result.checks)} file(s) at {base_url}")
     print(result.summary())
+    for check in result.checks:
+        if not check.ok:
+            detail = check.problem or "failed"
+            print(f"  failed: {check.entry.path}: {detail}", file=sys.stderr)
     return EXIT_OK if result.ok else EXIT_PROBLEMS
+    return EXIT_OK if result.ok else EXIT_PROBLEMS
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    """Validate, generate, upload and map in one go."""
+    from speakr2 import paths
+    from speakr2.generate import GenerateError, generate
+    from speakr2.manifest import build_rows, write_manifest, write_report
+    from speakr2.plan import write_upload_plan
+    from speakr2.upload import upload
+
+    config = _load(args)
+    # 1) validate+generate
+    try:
+        gen = generate(config, args.langs, args.where_filter)
+    except GenerateError as exc:
+        if exc.report is not None:
+            print(exc.report.format(), file=sys.stderr)
+        print(f"speakr2: run stopped before upload: {exc}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    print(f"Generated {config.project}")
+    print(gen.summary(args.langs))
+    rows = build_rows(config, gen.entries)
+    out = paths.project_dir(config)
+    write_manifest(config, rows, out_dir=out)
+    write_report(config, rows, title="run report (after generate)", out_dir=out)
+    write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
+
+    # 2) upload (dry run unless --yes)
+    if config.storage is None:
+        print("No storage section in config; skipping upload.")
+        print(f"Manifest, report and upload plan written to {out}")
+        return EXIT_OK if gen.ok else EXIT_PROBLEMS
+    try:
+        up = upload(config, _storage(config), args.langs, args.where_filter, yes=args.yes)
+    except GenerateError as exc:
+        if exc.report is not None:
+            print(exc.report.format(), file=sys.stderr)
+        print(f"speakr2: run stopped at upload: {exc}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    spec = config.storage
+    where = f"{spec.bucket}/{spec.prefix.strip('/')}".rstrip("/")
+    if up.dry_run:
+        print(f"Dry run for {config.project} to {where}: nothing was uploaded.")
+    else:
+        print(f"Uploaded {up.uploaded} file(s) of {config.project} to {where}.")
+    print(up.summary())
+    rows = build_rows(
+        config,
+        [item.entry for item in up.items],
+        uploaded_paths=up.uploaded_paths,
+        orphans=up.orphans,
+    )
+    write_manifest(config, rows, out_dir=out)
+    notes = [
+        (
+            f"Generate: {gen.count('new')} new, {gen.count('changed')} changed, "
+            f"{gen.count('unchanged')} unchanged, {gen.count('missing-text')} missing text, "
+            f"{gen.count('failed')} failed."
+        ),
+        (
+            f"Upload: {'dry run' if up.dry_run else f'{up.uploaded} uploaded'}; "
+            f"{len(up.orphans)} orphan(s) in storage."
+        ),
+    ]
+    write_report(config, rows, title="run report", notes=notes, out_dir=out)
+    write_upload_plan(config, rows, config_path=str(args.config), out_dir=out)
+    print(f"Manifest, report and upload plan written to {out}")
+    if up.dry_run and up.of("upload", "replace"):
+        print("Add --yes to upload.")
+    return EXIT_OK if (gen.ok and up.ok) else EXIT_PROBLEMS
 
 
 def _not_built(name: str) -> Callable[[argparse.Namespace], int]:
@@ -311,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config(p)
     _add_filters(p)
     p.add_argument("--yes", action="store_true", help="really upload; without it, only report")
-    p.set_defaults(func=_not_built("run"))
+    p.set_defaults(func=cmd_run)
 
     return parser
 

@@ -103,3 +103,13 @@ Requested by the first project using Speakr2. SPEC.md's config reference and exa
 - **Converted to the project's audio settings when loaded.**
   - Sounds are converted to `audio.sample_rate` and `audio.channels`, and each file is now put together at those settings rather than at the voice's own rate. Speech is resampled to match when the two differ.
   - In a stereo project, speech plays on both sides. A stereo sound in a mono project is mixed down by averaging its two sides; ffmpeg's default mix is 3 dB louder than either side.
+# Step 7
+
+## Manifest, report and upload plan
+
+- speakr2 generate, speakr2 upload and speakr2 run now write out/<project>/manifest.json, manifest.csv, eport.md and upload-plan.md.
+- Manifest format is documented as a public contract in docs/manifest.md (fields and status values: 
+ew, changed, unchanged, uploaded, ailed, missing-text, orphan).
+- Upload plan includes one block per language/group scope with the matching Speakr2 command and hand-upload scripts (.ps1 and .sh) using wrangler r2 object put with the config's cache_control.
+- speakr2 run now performs validate + generate + upload (dry run unless --yes) and writes the mapping outputs.
+- Added tests for manifest/report/upload-plan contract and updated CLI tests for un.
