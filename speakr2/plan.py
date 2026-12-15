@@ -9,6 +9,7 @@ and do not need Speakr2 keys.
 from __future__ import annotations
 
 import contextlib
+import os
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
@@ -234,7 +235,14 @@ def build_blocks(
     return uniq
 
 
-def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> None:
+def _write_script(
+    config: Config,
+    block: Block,
+    path: Path,
+    project_dir: Path,
+    *,
+    shell: bool,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if config.storage is None:
         path.write_text(
@@ -253,13 +261,16 @@ def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> N
             "",
         ]
         lines += [
+            'SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
+            "",
             "command -v wrangler >/dev/null 2>&1 || { "
             "echo 'wrangler is required (npm install -g wrangler)'; exit 1; }",
             "",
         ]
         for row in block.rows:
             key = object_key(config, row.path)
-            local = "out/" + config.project + "/files/" + row.path
+            local = os.path.relpath(project_dir / "files" / row.path, path.parent)
+            local = local.replace("\\", "/")
             # wrangler r2 object put <bucket>/<key> --file ... --content-type ...
             target = f"{bucket}/{key}"
             cmd = [
@@ -269,14 +280,26 @@ def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> N
                 "put",
                 target,
                 "--file",
-                local,
+                f"$SCRIPT_DIR/{local}",
                 "--content-type",
                 _content_type(row.path),
                 "--cache-control",
                 cache,
                 "--remote",
             ]
-            lines.append(" ".join(shlex.quote(c) for c in cmd))
+            quoted = []
+            for c in cmd:
+                if c.startswith("$SCRIPT_DIR/"):
+                    rel = c[len("$SCRIPT_DIR/") :]
+                    rel = rel.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+                    quoted.append(f'"$SCRIPT_DIR/{rel}"')
+                else:
+                    quoted.append(shlex.quote(c))
+            upload = " ".join(quoted)
+            lines.append(f"if ! {upload}; then")
+            lines.append(f"  printf 'Upload failed: %s\\n' {shlex.quote(row.path)} >&2")
+            lines.append("  exit 1")
+            lines.append("fi")
         if not block.rows:
             lines.append("echo 'No files in this block.'")
         lines.append("")
@@ -288,6 +311,7 @@ def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> N
             "",
         ]
         lines += [
+            "$SCRIPT_DIR = Split-Path -Parent $MyInvocation.MyCommand.Path",
             "$ErrorActionPreference = 'Stop'",
             "if (-not (Get-Command wrangler -ErrorAction SilentlyContinue)) {",
             "  throw 'wrangler is required (install it first)'",
@@ -300,16 +324,17 @@ def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> N
 
         for row in block.rows:
             key = object_key(config, row.path)
-            local = "out/" + config.project + "/files/" + row.path.replace("/", "\\")
+            local = os.path.relpath(project_dir / "files" / row.path, path.parent)
             target = f"{bucket}/{key}"
             parts = [
+                "&",
                 "wrangler",
                 "r2",
                 "object",
                 "put",
                 q(target),
                 "--file",
-                q(local),
+                "(Join-Path $SCRIPT_DIR " + q(local) + ")",
                 "--content-type",
                 q(_content_type(row.path)),
                 "--cache-control",
@@ -317,6 +342,10 @@ def _write_script(config: Config, block: Block, path: Path, *, shell: bool) -> N
                 "--remote",
             ]
             lines.append(" ".join(parts))
+            lines.append("if ($LASTEXITCODE -ne 0) {")
+            lines.append(f"  Write-Error {q('Upload failed: ' + row.path)}")
+            lines.append("  exit $LASTEXITCODE")
+            lines.append("}")
         if not block.rows:
             lines.append("Write-Host 'No files in this block.'")
         lines.append("")
@@ -330,6 +359,23 @@ def _content_type(path: str) -> str:
     )
 
 
+def _plan_config_path(config: Config, config_path: str) -> str:
+    """Make -c point to the config from the stated project folder."""
+    p = Path(config_path)
+    if p.is_absolute():
+        resolved = p
+    else:
+        local = config.base_dir / p
+        resolved = local if local.is_file() else p.resolve()
+    try:
+        rel = os.path.relpath(resolved, config.base_dir)
+    except ValueError:
+        rel = str(resolved)
+    if rel == ".":
+        return p.name
+    return Path(rel).as_posix()
+
+
 def write_upload_plan(
     config: Config,
     rows: list[ManifestRow],
@@ -339,13 +385,14 @@ def write_upload_plan(
 ) -> Path:
     out = out_dir or paths.project_dir(config)
     out.mkdir(parents=True, exist_ok=True)
-    blocks = build_blocks(config, rows, config_path=config_path)
+    plan_config_path = _plan_config_path(config, config_path)
+    blocks = build_blocks(config, rows, config_path=plan_config_path)
     out / "upload"
 
     # write scripts
     for block in blocks:
-        _write_script(config, block, out / block.script_rel, shell=True)
-        _write_script(config, block, out / block.ps1_rel, shell=False)
+        _write_script(config, block, out / block.script_rel, out, shell=True)
+        _write_script(config, block, out / block.ps1_rel, out, shell=False)
         # Make shell scripts executable-ish on unix; on windows no-op.
         with contextlib.suppress(OSError):
             (out / block.script_rel).chmod(0o755)
@@ -364,7 +411,7 @@ def write_upload_plan(
     lines.append("")
     lines.append("After any upload, verify the files answer at their public URLs:")
     lines.append("```sh")
-    lines.append(f"speakr2 verify -c {config_path}")
+    lines.append(f"speakr2 verify -c {plan_config_path}")
     lines.append("```")
     lines.append("")
 
