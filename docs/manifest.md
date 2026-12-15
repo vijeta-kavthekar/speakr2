@@ -1,4 +1,4 @@
-﻿# Manifest format (public contract)
+# Manifest format (public contract)
 
 `speakr2 generate`, `speakr2 upload` and `speakr2 run` write `out/<project>/manifest.json` and
 `out/<project>/manifest.csv`. Other projects may read `manifest.json`; treat this format as a

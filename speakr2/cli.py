@@ -307,9 +307,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"Uploaded {up.uploaded} file(s) of {config.project} to {where}.")
     print(up.summary())
     action_map: dict[str, str] = {item.entry.path: item.action for item in up.items}
-    notes_map: dict[str, str] = {
-        item.entry.path: item.error for item in up.items if item.error
-    }
+    notes_map: dict[str, str] = {item.entry.path: item.error for item in up.items if item.error}
     rows = build_rows(
         config,
         [item.entry for item in up.items],

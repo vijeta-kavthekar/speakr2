@@ -1,4 +1,4 @@
-﻿"""Manifest and human report for a run.
+"""Manifest and human report for a run.
 
 ``manifest.json`` is a public contract for other projects: its fields and status
 values are documented in docs/manifest.md and covered by tests. ``manifest.csv``
@@ -221,7 +221,7 @@ def build_rows(
         if config.storage and config.storage.prefix.strip("/"):
             prefix = config.storage.prefix.strip("/") + "/"
             if key.startswith(prefix):
-                path = key[len(prefix):]
+                path = key[len(prefix) :]
         rows.append(
             ManifestRow(
                 id="",
@@ -365,9 +365,7 @@ def write_report(
             gen = Counter(r.generate_status for r in block)
             changed = gen["new"] + gen["changed"]
             size_mb = sum(r.size for r in block) / 1_000_000
-            lines.append(
-                f"- {label}: {len(block)} files, {size_mb:.2f} MB, {changed} new/changed"
-            )
+            lines.append(f"- {label}: {len(block)} files, {size_mb:.2f} MB, {changed} new/changed")
             for item in block:
                 lines.append(
                     f"  - `{item.path}` ({item.generate_status}, "
@@ -388,17 +386,15 @@ def write_report(
     else:
         gen = Counter(r.generate_status for r in rows)
         store = Counter(r.storage_status for r in rows)
-        parts = [
-            f"{gen[s]} {s}" for s in GENERATE_STATUSES if gen[s]
-        ] + [f"{store[s]} {s}" for s in STORAGE_STATUSES if store[s]]
+        parts = [f"{gen[s]} {s}" for s in GENERATE_STATUSES if gen[s]] + [
+            f"{store[s]} {s}" for s in STORAGE_STATUSES if store[s]
+        ]
         lines.append(", ".join(parts) or "Nothing changed.")
         lines.append("")
         for row in changed_rows[:200]:
             label = row.path or row.id or "(item)"
             note = f" — {row.storage_note}" if row.storage_note else ""
-            lines.append(
-                f"- {row.generate_status}/{row.storage_status}: {label}{note}"
-            )
+            lines.append(f"- {row.generate_status}/{row.storage_status}: {label}{note}")
         if len(changed_rows) > 200:
             lines.append(f"- ... and {len(changed_rows) - 200} more")
 
